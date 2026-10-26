@@ -1,0 +1,511 @@
+{
+  "status": "passed",
+  "platform": "macOS-26.7.1-x86_64-i386-64bit-Mach-O",
+  "machine": "x86_64",
+  "logical_cpus": 12,
+  "python": "3.13.5",
+  "github_sha": null,
+  "compiler_command": [
+    "g++-16"
+  ],
+  "flags": [
+    "-std=c++23",
+    "-O2",
+    "-march=native",
+    "-fopenmp",
+    "-Wall",
+    "-Wextra"
+  ],
+  "cppflags": [],
+  "ldflags": [],
+  "ldlibs": [],
+  "source_sha256": {
+    "main.cpp": "49541486a674d9a712127cc2fd5475427f5d046ebd6ab7cdcb9c5cab6de364c3",
+    "fuzz.cpp": "a45ffc7c93ca419b38374d0ec40d4c22480fb9980a73cdef67bb5ea6454659e7",
+    "graph.hpp": "9a870df4fadb0be504afa2fb0de006f9b7cb02133f59d36a7bd9567837f0309d",
+    "io.hpp": "64a9d64c366075faa84a3e1cc9d24c2064a8825cc2f9c57ae05ed4939b6fafb8",
+    "algorithms.hpp": "7fe7ebbe4d63c420f088fa7b78c321ea51c10a5d1cab0f76b3232858246a1c28"
+  },
+  "runner_sha256": "2fcc118419d48e1c2e8fa0464d6563e2f492b332777f914065089b00dbca9d7a",
+  "seed": 0,
+  "scales": [
+    6,
+    8,
+    10
+  ],
+  "threads": 4,
+  "repetitions": 10,
+  "graph_sha256": {
+    "empty": "282d0253d41a35685983c4ec0d0ff3b8497fdc9b3956a6e4a2c34cbce982e08a",
+    "star": "cf13cebaddfa393ead43114fc8fbcf3815a42fbb2245d242abafd49f0d66603c",
+    "K3": "d2f949275646baa11ccd27f490050f813842dfd1955c33b49cc7493cf8b3841b",
+    "K4": "7709e98280499819b601e9fa598b1ec1ace045d7bbcbea750b588c15ac684afb",
+    "C5": "11fdfc35bbda3ccf0a80b333080a8c9bbaa63be49cc4848a74c7aaa9bb51f8d0",
+    "K3_4": "416b8d998ee7a7a8d2a4933270324a20107a7d7ce1f716a82abee7baa607da93",
+    "two_triangles_isolates": "06fa7a94e3bddbb064f2fde757f6312778a28fdf3e02cd352823e9a6ccaddee6",
+    "random0": "0b1354efd157dc65d27b638704c61b59572fec1eae8b33624cba58bcc2bdadc1",
+    "random1": "03d3d90e041c7b76a8fc94b947f7c9fb620b650d5ee540170c41e9f04df7f61e",
+    "random2": "55d21f8e10855cfdafdb75f421173f052e22241f1c12f6b7844d31b2fae08548",
+    "rmat6": "f37d1c1d747b7b388045c8290263187f3f612f5565e3e40f9da73c0938addcc4",
+    "rmat8": "214595c87ea7b755b18125f09a269dc2bd4d95ca737e20eba24c1e8aa661cc1e",
+    "rmat10": "af673c150659e4177397075d5ed79d77488aca2c3cdc071a789744d6ffaf8d1d"
+  },
+  "checks": [
+    {
+      "graph": "empty",
+      "n": 5,
+      "m": 0,
+      "threads": 1,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 0,
+      "pass": true
+    },
+    {
+      "graph": "empty",
+      "n": 5,
+      "m": 0,
+      "threads": 4,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 0,
+      "pass": true
+    },
+    {
+      "graph": "star",
+      "n": 9,
+      "m": 8,
+      "threads": 1,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 0,
+      "pass": true
+    },
+    {
+      "graph": "star",
+      "n": 9,
+      "m": 8,
+      "threads": 4,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 0,
+      "pass": true
+    },
+    {
+      "graph": "K3",
+      "n": 3,
+      "m": 3,
+      "threads": 1,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 1,
+      "pass": true
+    },
+    {
+      "graph": "K3",
+      "n": 3,
+      "m": 3,
+      "threads": 4,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 1,
+      "pass": true
+    },
+    {
+      "graph": "K4",
+      "n": 4,
+      "m": 6,
+      "threads": 1,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 4,
+      "pass": true
+    },
+    {
+      "graph": "K4",
+      "n": 4,
+      "m": 6,
+      "threads": 4,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 4,
+      "pass": true
+    },
+    {
+      "graph": "C5",
+      "n": 5,
+      "m": 5,
+      "threads": 1,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 0,
+      "pass": true
+    },
+    {
+      "graph": "C5",
+      "n": 5,
+      "m": 5,
+      "threads": 4,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 0,
+      "pass": true
+    },
+    {
+      "graph": "K3_4",
+      "n": 7,
+      "m": 12,
+      "threads": 1,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 0,
+      "pass": true
+    },
+    {
+      "graph": "K3_4",
+      "n": 7,
+      "m": 12,
+      "threads": 4,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 0,
+      "pass": true
+    },
+    {
+      "graph": "two_triangles_isolates",
+      "n": 8,
+      "m": 6,
+      "threads": 1,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 2,
+      "pass": true
+    },
+    {
+      "graph": "two_triangles_isolates",
+      "n": 8,
+      "m": 6,
+      "threads": 4,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 2,
+      "pass": true
+    },
+    {
+      "graph": "random0",
+      "n": 18,
+      "m": 20,
+      "threads": 1,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 3,
+      "pass": true
+    },
+    {
+      "graph": "random0",
+      "n": 18,
+      "m": 20,
+      "threads": 4,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 3,
+      "pass": true
+    },
+    {
+      "graph": "random1",
+      "n": 18,
+      "m": 70,
+      "threads": 1,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 76,
+      "pass": true
+    },
+    {
+      "graph": "random1",
+      "n": 18,
+      "m": 70,
+      "threads": 4,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 76,
+      "pass": true
+    },
+    {
+      "graph": "random2",
+      "n": 18,
+      "m": 121,
+      "threads": 1,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 397,
+      "pass": true
+    },
+    {
+      "graph": "random2",
+      "n": 18,
+      "m": 121,
+      "threads": 4,
+      "algorithms": 35,
+      "repetitions": 2,
+      "expected_triangles": 397,
+      "pass": true
+    },
+    {
+      "graph": "rmat6",
+      "n": 64,
+      "m": 1024,
+      "threads": 4,
+      "algorithms": 34,
+      "repetitions": 1,
+      "expected_triangles": 9100,
+      "pass": true
+    },
+    {
+      "graph": "rmat8",
+      "n": 256,
+      "m": 4096,
+      "threads": 4,
+      "algorithms": 34,
+      "repetitions": 1,
+      "expected_triangles": 39602,
+      "pass": true
+    },
+    {
+      "graph": "rmat10",
+      "n": 1024,
+      "m": 16384,
+      "threads": 4,
+      "algorithms": 34,
+      "repetitions": 1,
+      "expected_triangles": 187855,
+      "pass": true
+    }
+  ],
+  "benchmarks": [
+    {
+      "graph": "rmat6",
+      "n": 64,
+      "m": 1024,
+      "expected_triangles": 9100,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "fh",
+      "parallel": false,
+      "triangles": 9100,
+      "seconds": 3.6e-05
+    },
+    {
+      "graph": "rmat6",
+      "n": 64,
+      "m": 1024,
+      "expected_triangles": 9100,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-seq",
+      "parallel": false,
+      "triangles": 9100,
+      "seconds": 0.000173
+    },
+    {
+      "graph": "rmat6",
+      "n": 64,
+      "m": 1024,
+      "expected_triangles": 9100,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-seq-fe",
+      "parallel": false,
+      "triangles": 9100,
+      "seconds": 4.1e-05
+    },
+    {
+      "graph": "rmat6",
+      "n": 64,
+      "m": 1024,
+      "expected_triangles": 9100,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-seq-s",
+      "parallel": false,
+      "triangles": 9100,
+      "seconds": 5.6e-05
+    },
+    {
+      "graph": "rmat6",
+      "n": 64,
+      "m": 1024,
+      "expected_triangles": 9100,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-seq-sr",
+      "parallel": false,
+      "triangles": 9100,
+      "seconds": 5.6e-05
+    },
+    {
+      "graph": "rmat6",
+      "n": 64,
+      "m": 1024,
+      "expected_triangles": 9100,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-sm",
+      "parallel": true,
+      "triangles": 9100,
+      "seconds": 0.0001
+    },
+    {
+      "graph": "rmat8",
+      "n": 256,
+      "m": 4096,
+      "expected_triangles": 39602,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "fh",
+      "parallel": false,
+      "triangles": 39602,
+      "seconds": 0.000198
+    },
+    {
+      "graph": "rmat8",
+      "n": 256,
+      "m": 4096,
+      "expected_triangles": 39602,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-seq",
+      "parallel": false,
+      "triangles": 39602,
+      "seconds": 0.001546
+    },
+    {
+      "graph": "rmat8",
+      "n": 256,
+      "m": 4096,
+      "expected_triangles": 39602,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-seq-fe",
+      "parallel": false,
+      "triangles": 39602,
+      "seconds": 0.000312
+    },
+    {
+      "graph": "rmat8",
+      "n": 256,
+      "m": 4096,
+      "expected_triangles": 39602,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-seq-s",
+      "parallel": false,
+      "triangles": 39602,
+      "seconds": 0.000428
+    },
+    {
+      "graph": "rmat8",
+      "n": 256,
+      "m": 4096,
+      "expected_triangles": 39602,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-seq-sr",
+      "parallel": false,
+      "triangles": 39602,
+      "seconds": 0.000371
+    },
+    {
+      "graph": "rmat8",
+      "n": 256,
+      "m": 4096,
+      "expected_triangles": 39602,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-sm",
+      "parallel": true,
+      "triangles": 39602,
+      "seconds": 0.000371
+    },
+    {
+      "graph": "rmat10",
+      "n": 1024,
+      "m": 16384,
+      "expected_triangles": 187855,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "fh",
+      "parallel": false,
+      "triangles": 187855,
+      "seconds": 0.000978
+    },
+    {
+      "graph": "rmat10",
+      "n": 1024,
+      "m": 16384,
+      "expected_triangles": 187855,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-seq",
+      "parallel": false,
+      "triangles": 187855,
+      "seconds": 0.009789
+    },
+    {
+      "graph": "rmat10",
+      "n": 1024,
+      "m": 16384,
+      "expected_triangles": 187855,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-seq-fe",
+      "parallel": false,
+      "triangles": 187855,
+      "seconds": 0.001081
+    },
+    {
+      "graph": "rmat10",
+      "n": 1024,
+      "m": 16384,
+      "expected_triangles": 187855,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-seq-s",
+      "parallel": false,
+      "triangles": 187855,
+      "seconds": 0.001644
+    },
+    {
+      "graph": "rmat10",
+      "n": 1024,
+      "m": 16384,
+      "expected_triangles": 187855,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-seq-sr",
+      "parallel": false,
+      "triangles": 187855,
+      "seconds": 0.001375
+    },
+    {
+      "graph": "rmat10",
+      "n": 1024,
+      "m": 16384,
+      "expected_triangles": 187855,
+      "requested_threads": 4,
+      "repetitions": 10,
+      "algorithm": "cetc-sm",
+      "parallel": true,
+      "triangles": 187855,
+      "seconds": 0.001546
+    }
+  ],
+  "notes": [
+    "RMAT ports the authors' create_graph_RMAT with glibc rand(); seed 0 rebuilds the paper's Table 1 instances.",
+    "Function means include BFS and allocations; exclude loading, validation, and reference counting.",
+    "No separate warmup or CPU pinning; small-scale timings are illustrative."
+  ],
+  "compiler": "g++-16 (Homebrew GCC 16.2.0) 16.2.0",
+  "fuzz": "passed",
+  "finished_utc": "2026-10-26T05:15:23.785068+00:00"
+}

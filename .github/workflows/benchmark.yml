@@ -1,0 +1,55 @@
+name: Reproduce (Linux x64)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: sh
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-15 make python3
+
+      - name: Confirm Linux x64 environment
+        run: |
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          g++-15 --version
+          python3 --version
+
+      - name: Fuzz with AddressSanitizer and UBSan
+        run: |
+          mkdir -p .build
+          g++-15 -std=c++23 -O1 -g -fopenmp -Wall -Wextra \
+            -fsanitize=address,undefined -fno-sanitize-recover=all \
+            fuzz.cpp -o .build/fuzz-sanitize
+          .build/fuzz-sanitize
+
+      - name: Reproduce benchmark and validate counts
+        run: make benchmark CXX=g++-15 ARCH=x86-64
+
+      - name: Upload results and evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: linux-x64-gcc15-benchmark
+          path: benchmark/results/latest/
+          if-no-files-found: warn
+          retention-days: 14
