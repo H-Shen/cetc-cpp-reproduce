@@ -1,0 +1,451 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usetheme[shadow=false]{Madrid}
+\usecolortheme{seahorse}
+\usepackage{amsmath,amssymb,booktabs}
+\usepackage[noend]{algpseudocode}
+\usepackage{tikz,pgfplots}
+\usetikzlibrary{arrows.meta,positioning,calc,backgrounds}
+\pgfplotsset{compat=1.18}
+
+% Stock Madrid/seahorse colors; figures use standard xcolor mixes.
+\usebeamercolor{structure}
+\colorlet{Accent}{structure.fg}
+\colorlet{Ink}{black}
+\colorlet{Muted}{black!60}
+\colorlet{Rule}{gray!30}
+\colorlet{Coral}{red!70}
+\colorlet{Teal}{green!50!black}
+\colorlet{Ochre}{orange!80!black}
+\colorlet{Plum}{blue!60!black}
+\colorlet{Slate}{gray!70!black}
+\setbeamercolor{takeaway}{fg=black,bg=Accent!10}
+\setbeamerfont{block title}{size=\normalsize,series=\bfseries}
+\setbeamerfont{block body}{size=\small}
+\setbeamerfont{block title example}{size=\normalsize,series=\bfseries}
+\setbeamerfont{block body example}{size=\small}
+\setbeamerfont{block title alerted}{size=\normalsize,series=\bfseries}
+\setbeamerfont{block body alerted}{size=\small}
+\setbeamersize{text margin left=0.65cm,text margin right=0.65cm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setlength{\parskip}{0.15em}
+\newcommand{\newalg}[1]{{\leavevmode\color{Ochre}\bfseries #1}}
+\newcommand{\key}[1]{{\color{Accent}\bfseries #1}}
+\newcommand{\takeaway}[1]{\begin{beamercolorbox}[sep=0.17cm,wd=\textwidth]{takeaway}\centering\small #1\end{beamercolorbox}}
+\tikzset{
+  vertex/.style={circle,draw=Ink,fill=white,line width=0.8pt,minimum size=0.54cm,inner sep=0pt,font=\small},
+  hedge/.style={draw=Coral,line width=2pt},
+  ordinary/.style={draw=Muted,line width=1pt},
+  stage/.style={draw=Accent!55,fill=Accent!7,rounded corners=2pt,align=center,minimum height=1.0cm,font=\small},
+  arrow/.style={-{Latex[length=2mm]},draw=Muted,line width=1pt}
+}
+\title[Cover-Edge Triangle Counting]{Cover Edge-Based Novel Triangle Counting}
+\author[Haohu Shen]{Haohu Shen}
+\institute{CPSC 704 Graduate Seminar}
+\newcommand{\org}[1]{{\color{Accent}\bfseries #1}}
+\date{\mbox{}\\[1.6em]\scriptsize
+\begin{tabular}{@{}c@{}}
+\org{New Jersey Institute of Technology}\\
+David A. Bader, Fuhuan Li, Zhihui Du, Palina Pauliuchenka, Oliver Alvarado Rodriguez, Jason Lew
+\end{tabular}\\[0.45em]
+\begin{tabular}{@{}c@{\hspace{1.6em}}c@{\hspace{1.6em}}c@{}}
+\org{Rutgers University} & \org{University of Pennsylvania} & \org{University of California, San Diego}\\
+Anant Gupta & Sai Sri Vastav Minnal & Valmik Nahata
+\end{tabular}\\[0.45em]
+\begin{tabular}{@{}c@{\hspace{1.6em}}c@{}}
+\org{Columbia University} & \org{Santa Clara University}\\
+Anya Ganeshan & Ahmet Cemal Gundogdu
+\end{tabular}\\[0.9em]
+\textit{Algorithms} (MDPI, ISSN 1999-4893), Vol.~18, Issue~11, Article~685, 2025\quad
+\href{https://doi.org/10.3390/a18110685}{doi:10.3390/a18110685}\\
+Journal Impact Factor 2.1 (2024 JCR); Q2 in Computer Science, Theory \& Methods}
+
+\begin{document}
+
+% 1 | 0:00--0:15. The title page counts as page 1.
+\begin{frame}[plain]
+\titlepage
+\end{frame}
+
+\section{The Cover-Edge Framework}
+
+% 2 | 0:15--1:10
+\begin{frame}{Triangle counting: too many invalid checks}
+\begin{columns}[T,onlytextwidth]
+\column{0.56\textwidth}
+\begin{block}{The task}
+Count every group of 3 vertices that are all connected.
+Used in clustering and community detection.
+\end{block}
+\begin{block}{Brute force}
+\begin{itemize}
+\item[(1)] Every 3 vertices: test all 3 edges. $O(n^3)$.
+\item[(2)] Every edge $\{u,v\}$: find common neighbors $w$. $O(m\cdot d_{\max})$.
+\end{itemize}
+In sparse graphs, almost all checks are \key{invalid}.
+\end{block}
+\column{0.38\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.08]
+\node[vertex] (u) at (0,0) {$u$};
+\node[vertex] (v) at (3,0) {$v$};
+\node[vertex] (w) at (1.5,2) {$w$};
+\draw[hedge] (u)--(v);
+\draw[ordinary] (u)--(w)--(v);
+\node[align=center,text=Muted,font=\small] at (1.5,-0.7) {$w\in N(u)\cap N(v)$};
+\node[align=center,text=Muted,font=\scriptsize] at (1.5,-1.75) {$n$: \#vertices, $m$: \#edges\\$N(v)$: neighbors of $v$\\degree $d(v)=|N(v)|$\\$d_{\max}$: largest degree};
+\end{tikzpicture}
+\end{columns}
+\vspace{0.15cm}
+\takeaway{Can we skip most checks \key{without missing any triangle}?}
+\vspace{0.25cm}
+{\small\raggedright\textbf{The paper:} \textbf{CETC}, which checks only a few edges; an \textbf{algorithm framework} on top; a \textbf{fair, reproducible benchmark}.\par}
+\end{frame}
+
+% 3 | 1:10--2:25
+\begin{frame}{The idea: a small set of edges that touches every triangle}
+\begin{columns}[c,onlytextwidth]
+\column{0.47\textwidth}
+\centering
+\begin{tikzpicture}[x=1.03cm,y=0.90cm]
+\foreach \y/\l in {3.2/0,1.6/1,0/2}{
+  \draw[Rule,dashed] (-2.25,\y)--(2.25,\y);
+  \node[anchor=east,font=\small,text=Muted] at (-2.3,\y) {$L=\l$};
+}
+\node[vertex] (r) at (0,3.2) {$r$};
+\node[vertex] (a) at (-1.8,1.6) {$a$};
+\node[vertex] (b) at (0,1.6) {$b$};
+\node[vertex] (c) at (1.8,1.6) {$c$};
+\node[vertex] (d) at (-1,0) {$d$};
+\node[vertex] (e) at (1,0) {$e$};
+\begin{scope}[on background layer]
+\draw[ordinary] (r)--(a) (r)--(b) (r)--(c);
+\draw[ordinary] (a)--(d) (b)--(d) (b)--(e) (c)--(e);
+\draw[hedge] (a)--(b)--(c) (d)--(e);
+\draw[hedge] (a) to[bend left=32] (c);
+\end{scope}
+\node[font=\small,text=Coral] at (0,-0.65) {Red: same-level edges};
+\end{tikzpicture}
+\column{0.49\textwidth}
+\begin{block}{Cover-edge set $S$}
+Every triangle has at least 1 edge in $S$, so searching from $S$ finds them all.
+Covering ratio $c=|S|/m$: smaller $c$ $\Rightarrow$ fewer intersections.
+\end{block}
+\begin{exampleblock}{BFS builds $S$: keep same-level edges}
+An edge joins vertices at most 1 level apart, so a triangle spans 1 or 2 levels:
+\begin{itemize}
+\item 2 levels $\Rightarrow$ exactly 1 red edge;
+\item 1 level $\Rightarrow$ all 3 edges red.
+\end{itemize}
+\end{exampleblock}
+\end{columns}
+\end{frame}
+
+% 4 | 2:25--3:25
+\begin{frame}{Count each triangle exactly once}
+\begin{columns}[T,onlytextwidth]
+\column{0.55\textwidth}
+\begin{block}{CETC}
+\begin{algorithmic}[1]
+\State Compute BFS levels $L$; $T\gets0$
+\ForAll{red edges $\{u,v\}$ with $u<v$}
+  \ForAll{$w\in N(u)\cap N(v)$}
+    \If{$L(w)\neq L(u)$ \textbf{or} $v<w$}
+      \State $T\gets T+1$
+    \EndIf
+  \EndFor
+\EndFor
+\State \Return $T$
+\end{algorithmic}
+\end{block}
+\column{0.41\textwidth}
+\begin{exampleblock}{1 red edge}
+\begin{minipage}[c]{0.44\linewidth}\centering
+\begin{tikzpicture}[mini/.style={vertex,minimum size=0.4cm,font=\scriptsize}]
+\node[mini] (w) at (1,1.05) {$w$};
+\node[mini] (u) at (0.1,0) {$u$};
+\node[mini] (v) at (1.9,0) {$v$};
+\begin{scope}[on background layer]
+\draw[Rule,dashed] (-0.15,0)--(2.15,0) (-0.15,1.05)--(2.15,1.05);
+\draw[ordinary] (w)--(u) (w)--(v);
+\draw[hedge] (u)--(v);
+\end{scope}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.52\linewidth}\raggedright
+$w$ is on another level: count it.
+\end{minipage}
+\end{exampleblock}
+\begin{exampleblock}{3 red edges}
+\begin{minipage}[c]{0.44\linewidth}\centering
+\begin{tikzpicture}[mini/.style={vertex,minimum size=0.4cm,font=\scriptsize}]
+\node[mini] (u) at (0.1,0) {$u$};
+\node[mini] (v) at (1,0) {$v$};
+\node[mini] (w) at (1.9,0) {$w$};
+\begin{scope}[on background layer]
+\draw[Rule,dashed] (-0.15,0)--(2.15,0);
+\draw[hedge] (u)--(v)--(w);
+\draw[hedge] (u) to[bend left=45] (w);
+\end{scope}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.52\linewidth}\raggedright
+All on 1 level: count only when $u<v<w$.
+\end{minipage}
+\end{exampleblock}
+\end{columns}
+\vspace{0.2cm}
+\takeaway{\key{Only red edges are intersected}; each intersection still uses all neighbors.}
+\end{frame}
+
+% 5 | 3:25--4:10
+\begin{frame}{Parallel CETC on shared memory (CETC-SM)}
+\begin{columns}[T,onlytextwidth]
+\column{0.48\textwidth}
+\begin{block}{How it runs}
+\begin{enumerate}
+\item Parallel BFS gives every vertex its level.
+\item Threads take vertices one by one and intersect neighbors for their red edges.
+\item Each thread keeps its own counters; they are added at the end, with no locks.
+\end{enumerate}
+\end{block}
+\column{0.48\textwidth}
+\begin{exampleblock}{How it counts}
+For each common neighbor $w$:
+\begin{itemize}
+\item $w$ on another level: $c_1 \mathrel{+}= 1$
+\item $w$ on the same level: $c_2 \mathrel{+}= 1$ (found 3 times)
+\end{itemize}
+\[
+T = c_1 + c_2/3
+\]
+\end{exampleblock}
+\end{columns}
+\vspace{0.3cm}
+\takeaway{Instead of checking $u<v<w$, count every same-level hit and \key{divide by 3} at the end.}
+\end{frame}
+
+% 6 | 4:10--4:55
+\begin{frame}{Fewer edges are not always faster}
+\centering
+Work $\approx$ \textbf{BFS} $+$ 1 intersection per red edge, each costing $d(u)+d(v)$ ($d$ = degree).
+\vspace{0.3cm}
+\begin{columns}[T,onlytextwidth]
+\column{0.315\textwidth}
+\begin{block}{BFS is not free}
+It takes \textbf{60\%} of CETC's run time in the paper's breakdown.
+\end{block}
+\column{0.315\textwidth}
+\begin{block}{$c$ counts edges, not cost}
+A red edge between 2 high-degree vertices costs far more than one between 2 low-degree vertices.
+\end{block}
+\column{0.315\textwidth}
+\begin{alertblock}{The graph matters}
+Road networks: only 14\% of edges are red, yet little gain; every intersection is already tiny.
+\end{alertblock}
+\end{columns}
+\vspace{0.3cm}
+\takeaway{BFS gives a \key{correct cover}, not a guaranteed speedup.}
+\vspace{0.4cm}
+{\scriptsize\color{Muted}Road networks: SNAP roadNet-CA/PA/TX, the road maps of California, Pennsylvania, and Texas. Vertices are intersections, edges are road segments; average degree $\approx 2.8$.\par}
+\end{frame}
+
+\section{Evidence and Reproduction}
+
+% 7 | 4:55--5:45
+\begin{frame}{A fair benchmark: 1 input format, full cost}
+\begin{columns}[c,onlytextwidth]
+\column{0.54\textwidth}
+\centering
+\begin{tikzpicture}[
+  cell/.style={draw=gray!70,minimum width=0.5cm,minimum height=0.45cm,inner sep=0pt,font=\scriptsize},
+  idx/.style={font=\tiny,text=Muted},
+  ptr/.style={-{Latex[length=1.3mm]},draw=Muted},
+  hot/.style={-{Latex[length=1.3mm]},draw=orange!80!black,line width=0.8pt}]
+\begin{scope}[every node/.append style={vertex,minimum size=0.45cm,font=\scriptsize}]
+\node (g0) at (-0.3,1.2) {0};
+\node (g1) at (-0.3,0) {1};
+\node (g2) at (0.8,0.6) {2};
+\node (g3) at (1.8,0.6) {3};
+\end{scope}
+\draw[ordinary] (g0)--(g1) (g0)--(g2) (g1)--(g2) (g2)--(g3);
+\fill[orange!25] (5.3,-0.425) rectangle (6.8,0.025);
+\node[font=\scriptsize,anchor=east] at (3.25,1.0) {\texttt{row}};
+\node[font=\scriptsize,anchor=east] at (3.25,-0.2) {\texttt{col}};
+\foreach \v/\x in {0/0,1/2,2/4,3/7,4/8} \node[cell] (r\v) at (3.55+0.5*\v,1.0) {\x};
+\foreach \v in {0,...,4} \node[idx] at (3.55+0.5*\v,1.38) {\v};
+\foreach \i/\x in {0/1,1/2,2/0,3/2,4/0,5/1,6/3,7/2} \node[cell] at (3.55+0.5*\i,-0.2) {\x};
+\foreach \i in {0,...,7} \node[idx] at (3.55+0.5*\i,-0.6) {\i};
+\foreach \v/\x in {0/0,1/2,4/8} \draw[ptr] (r\v.south) -- (3.3+0.5*\x,0.03);
+\foreach \v/\x in {2/4,3/7} \draw[hot] (r\v.south) -- (3.3+0.5*\x,0.03);
+\node[font=\scriptsize,text=orange!80!black] at (6.05,-0.95) {$N(2)=\{0,1,3\}$};
+\end{tikzpicture}
+\column{0.42\textwidth}
+\begin{block}{Compressed sparse row (CSR)}
+\texttt{row}: where each vertex's list starts.\par
+\texttt{col}: all neighbor lists, sorted, back to back.\par\smallskip
+$N(v)$ is 1 contiguous slice: fast to scan, and $d(v)$ is 1 subtraction.\par\smallskip
+Space $O(n+m)$; flat arrays are cache-friendly.
+\end{block}
+\end{columns}
+\vspace{0.15cm}
+\begin{columns}[T,onlytextwidth]
+\column{0.315\textwidth}
+\begin{block}{Same input}
+Read-only CSR in, triangle count out.
+\end{block}
+\column{0.315\textwidth}
+\begin{block}{Full cost}
+BFS, sorting, and extra memory all count.
+\end{block}
+\column{0.315\textwidth}
+\begin{block}{Same protocol}
+Same graph every run; mean of 10 runs.
+\end{block}
+\end{columns}
+\vspace{0.15cm}
+\small
+\textbf{Paper's setup:} 24 graphs; 22 sequential and 11 parallel algorithms in C with OpenMP; Xeon 8480+, Intel compiler, \texttt{-O2}.
+\end{frame}
+
+% 8 | 5:45--6:25
+\begin{frame}{What the framework includes: 22 sequential + 11 parallel}
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}p{2.4cm}p{6.2cm}p{5.0cm}@{}}
+\toprule
+\textbf{Family} & \textbf{Algorithms} & \textbf{Idea}\\
+\midrule
+Wedge & W, WD & Check pairs of neighbors\\
+Tree listing & IR & Spanning-tree trick\\
+Edge iterator & EM, EB, ET, EH (+D) & Intersect neighbors per edge\\
+Forward & F, FH, FHD & Intersect smaller neighbors only\\
+Linear algebra & TS, LA & Matrix-style counting\\
+\newalg{CETC} & \newalg{CETC-Seq, -D, -S, -SD, -FE, -SR} & Search from red edges only\\
+Parallel & WP, \dots, EHDP, \newalg{CETC-SM} & OpenMP versions\\
+\bottomrule
+\end{tabular}
+\par\medskip
+\footnotesize \newalg{Orange}: the CETC family, proposed by the authors. Others: existing algorithms from the literature.
+\par\smallskip
+\footnotesize\textbf{CETC variants:}\par\smallskip
+\begin{tabular}{@{}l@{\ \ }l@{\qquad}l@{\ \ }l@{}}
+\newalg{-D} & renumber vertices by degree first & \newalg{-FE} & if $c$ is high, run Forward instead\\
+\newalg{-S} & count all-red triangles on their own & \newalg{-SR} & keep splitting while red edges are many\\
+\newalg{-SD} & -S plus -D & & \\
+\end{tabular}
+\end{frame}
+
+% 9 | 6:25--7:15
+\begin{frame}{Results: competitive, but not always the fastest}
+\begin{columns}[c,onlytextwidth]
+\column{0.53\textwidth}
+{\small\bfseries Average sequential speedup over EM}\par
+\begin{tikzpicture}
+\begin{axis}[
+width=6.9cm,height=4.6cm,
+xbar,bar width=10pt,xmin=0,xmax=36,
+symbolic y coords={FHD,FH,S,C,EM},
+ytick={FHD,FH,S,C,EM},y dir=reverse,
+yticklabels={FHD,Forward-Hashed,CETC-Seq-S,CETC-Seq,EM (baseline)},
+yticklabel style={font=\scriptsize},xtick={0,10,20,30},
+xticklabel style={font=\scriptsize},xlabel={Speedup ($\times$)},
+xlabel style={font=\scriptsize},
+axis lines=left,axis line style={Rule},tick style={Rule},
+xmajorgrids=true,grid style={Rule,dashed},
+nodes near coords={\pgfmathprintnumber[fixed,precision=1]{\pgfplotspointmeta}$\times$},
+every node near coord/.append style={font=\scriptsize,anchor=west},
+enlarge y limits=0.12,clip=false]
+\addplot[fill=Muted!65,draw=none,bar shift=0pt] coordinates {(29.1,FHD) (28.7,FH)};
+\addplot[fill=Ochre,draw=none,bar shift=0pt] coordinates {(23.4,S) (7.4,C)};
+\addplot[fill=Rule,draw=Muted,bar shift=0pt] coordinates {(1,EM)};
+\end{axis}
+\end{tikzpicture}
+\column{0.43\textwidth}
+\begin{block}{How the paper measures}
+Baseline \textbf{EM}: Edge Iterator with MergePath ($1\times$).
+Speedup $=$ time of EM $\div$ time of the algorithm, averaged over 24 graphs; each time is the mean of 10 runs.
+\end{block}
+\begin{block}{Why these bars}
+The 4 best by average rank over 24 graphs: 1st Forward-Hashed, 2nd CETC-Seq-S, 3rd FHD, 4th CETC-Seq.
+\end{block}
+\begin{alertblock}{What it does not show}
+CETC is not the fastest everywhere; a low $c$ alone does not mean faster.
+\end{alertblock}
+\end{columns}
+\end{frame}
+
+% 10 | 7:15--8:45
+\begin{frame}{My reproduction: C++23 on macOS}
+\begin{columns}[T,onlytextwidth]
+\column{0.48\textwidth}
+\begin{block}{Setup}
+C++23, GCC 16, OpenMP on macOS.
+BFS and setup are still timed, as in the paper.
+\end{block}
+\column{0.48\textwidth}
+\begin{alertblock}{Paper vs.\ the authors' C code}
+The code behind the paper's benchmark differs from its pseudocode for FE and SR. To reproduce the results, \textbf{I follow the code}.
+\end{alertblock}
+\end{columns}
+\vspace{0.1cm}
+\begin{columns}[T,onlytextwidth]
+\column{0.48\textwidth}
+\begin{block}{How RMAT graphs are generated}
+Graph500's standard random generator: $2^{s}$ vertices, $2^{s+4}$ edges. Edges are random but skewed, so a few vertices get many edges, like real networks.
+\par\smallskip
+The C code uses \texttt{rand()} with its default seed; I replay glibc's sequence $\Rightarrow$ \textbf{same graphs}.
+\end{block}
+\column{0.48\textwidth}
+\begin{exampleblock}{Results}
+All 35 algorithms match an independent counter. Triangle counts match the paper:
+\par\smallskip
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|l|r|r|r|}
+\hline
+Graph & $s$ & $m$ & Triangles\\
+\hline
+RMAT 6 & 6 & 1,024 & 9,100\\
+RMAT 8 & 8 & 4,096 & 39,602\\
+RMAT 10 & 10 & 16,384 & 187,855\\
+\hline
+\end{tabular}
+\par\smallskip
+\raggedright
+I verify counts, not the paper's speedups: my hardware differs.
+\end{exampleblock}
+\end{columns}
+\end{frame}
+
+% 11 | 8:45--9:20
+\begin{frame}{Takeaways}
+\begin{columns}[T,onlytextwidth]
+\column{0.47\textwidth}
+\begin{block}{The paper}
+\begin{itemize}
+\item \textbf{CETC:} only same-level BFS edges need checking, and no triangle is missed.
+\item \textbf{Algorithm framework:} the same idea gives FE, S, SR, and a parallel version.
+\item \textbf{Benchmark:} 33 algorithms, same input, setup time included.
+\item \textbf{Where CETC pays off:} few red edges (most checks skipped), or a BFS already done (no BFS cost).
+\end{itemize}
+\end{block}
+\column{0.47\textwidth}
+\begin{exampleblock}{What I learned}
+\begin{itemize}
+\item \textbf{Pseudocode is not enough:} FE and SR are fully defined only in code
+\item \textbf{Exact inputs need seeds:} the graphs rely on glibc's \texttt{rand()}
+\item \textbf{Shared interface:} CSR in, count out
+\end{itemize}
+\end{exampleblock}
+\end{columns}
+\vspace{0.15cm}
+\takeaway{Counts match; speed depends on \key{graph topology, code, and hardware configuration}.}
+\vspace{0.2cm}
+\centering{\large Thank you.}
+
+\vspace{0.1cm}
+{\scriptsize\color{Muted}Code, CI, and results: \href{https://github.com/H-Shen/cetc-cpp-reproduce}{\texttt{github.com/H-Shen/cetc-cpp-reproduce}}\par}
+\end{frame}
+
+\end{document}
