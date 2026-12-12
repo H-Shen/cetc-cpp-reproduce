@@ -3,6 +3,62 @@
 Short records of the choices in the C++26 migration ([`SPEC.md`](SPEC.md)): the decision, the
 reason, and what was measured. Versions and evidence are in [`toolchain.md`](toolchain.md).
 
+## D0. Overview: adopting bleeding-edge C++ in a reproduction
+
+The repository reproduces a paper; its scientific result (triangle counts, the algorithms'
+work, the timing boundaries) must not move. C++26 and its toolchain are new and partly
+unfinished. Every feature was therefore treated as an experiment with a pass/fail outcome:
+
+1. **Probe in the real configuration first.** Each feature was compiled and run in a throwaway
+   program on the pinned GCC 16.2.0, with the flags the project actually uses (`-fmodules`,
+   sanitizers). Several features behaved differently there than in isolation (below).
+2. **Adopt only what earns its place.** A feature goes in if it removes duplication, adds a
+   check or a capability, and leaves semantics and measured performance within noise. Ticking
+   a "uses C++26" box is not a reason.
+3. **Keep the reference runnable.** The unmodified commit builds offline in its own image
+   (`baseline`), and each step (modules, then senders) was compared against the build before it
+   with the same compiler, flags and cpuset, so every change has a controlled measurement.
+4. **Confine what is fragile.** stdexec sits in one implementation unit behind a three-function,
+   non-template interface; replacing it (by OpenMP again, or by libstdc++'s own
+   `std::execution` once it exists) touches `cetc.parallel.cpp` and the two kernel helpers only.
+
+| Feature | Outcome | Why |
+| --- | --- | --- |
+| Named modules, `import std` | adopted everywhere | explicit interfaces; one registry instead of two tables |
+| Concepts, `consteval`, reference template arguments | adopted (registry) | typed, non-null entries; unknown IDs fail to compile |
+| `std::function_ref` | adopted (`cetc.parallel`) | keeps stdexec's headers out of every importer |
+| Senders (`std::execution` via stdexec) | adopted, replacing OpenMP | parity in speed, and TSan becomes usable |
+| Static reflection, annotations, expansion statements | probed, not adopted | works, but removes no duplication and is a graph-wide dialect flag |
+| Contracts | probed, not adopted | `pre`/`post` on module-interface declarations are not enforced by GCC 16.2 |
+| `std::expected`, `std::simd`, coroutines | not adopted | no behaviour to gain in this code |
+
+**What the bleeding edge cost.** GCC 16.2 crashed on the stdexec release under `-fmodules`
+(pinned to a later upstream commit instead); libstdc++ has no senders (a third-party
+dependency was needed); interface contracts are silently dropped; in-class member functions in
+a module are not implicitly inline (the hot accessors needed `inline`); comparing another unit's
+function address is not constant under UBSan (the registry was redesigned); mcpp's default
+static libstdc++ clashes with ASan (shared runtime instead); TSan needs ASLR disabled, which the
+containers' seccomp profile forbids. Each was found by a probe or a sanitizer build, not in
+review.
+
+**Results.**
+
+- Correctness: all 35 algorithms, the paper's RMAT counts (9,100 / 39,602 / 187,855) and the 13
+  baseline graph hashes are unchanged; fuzz, 39 CLI regressions and ASan/UBSan pass.
+- Performance: the module migration has no detectable overhead (modules alone 0.98–1.07× at
+  fixed compiler). Senders against OpenMP: geometric mean 0.964 over 36 kernel/graph/thread
+  configurations, level or faster on RMAT 14, with two RMAT 12 kernels 7–10% slower at 4
+  threads (cause not found).
+- Checkability: ThreadSanitizer, useless with libgomp (false reports on correct code), is clean
+  on the whole suite with the stdexec pool and catches a planted race in every run.
+- Reproducibility: one offline, pinned Docker workflow from build to evidence, the same locally
+  and in CI.
+
+**When to revisit.** Replace stdexec by `std::execution` when libstdc++ provides senders; move
+stdexec to a release tag that compiles under `-fmodules`; reconsider contracts when GCC
+enforces them across module interfaces; add a TSan step if relaxing seccomp for that one
+container is acceptable.
+
 ## D1. mcpp replaces the Makefile and the runner's compiler calls
 
 `mcpp.toml` describes the two programs (`tc`, `fuzz`), their shared named modules and three
@@ -44,7 +100,10 @@ fuzz ──> cetc.registry, cetc.graph, cetc.kernels, cetc.parallel
 **Decision.** The parallel kernels run on `std::execution`-style senders: `cetc.parallel` holds
 one stdexec `static_thread_pool` sized by `-t` (default: the CPUs in the process's affinity
 mask, as OpenMP did) and fans out with `schedule(pool) | bulk(par, workers, f)` and
-`sync_wait`, one bulk index per worker. On top of that, `cetc.kernels` replaces each
+`sync_wait`, one bulk index per logical worker. bulk guarantees one call per index, not one
+thread per index; the pinned stdexec pool happens to run each index on its own thread (the fuzz
+test checks this for four workers), and no code relies on it. On top of that, `cetc.kernels`
+replaces each
 `#pragma omp parallel [for] schedule(dynamic[, 64]) reduction(+)` with:
 
 - `claim_chunks`: workers claim chunks of iterations from one atomic counter, which is what
@@ -53,8 +112,9 @@ mask, as OpenMP did) and fans out with `schedule(pool) | bulk(par, workers, f)` 
   separate cache lines, added after the join.
 
 Loop bodies are unchanged except that each iteration returns its count instead of adding to a
-reduction variable. The parallel regions contain no barriers, so a worker that is scheduled
-late delays completion but cannot deadlock. The pool is created by `set_threads` before any
+reduction variable. The parallel regions contain no barriers and no worker waits for another,
+so indices that share a thread, or a worker scheduled late, delay completion but cannot
+deadlock or change a result. The pool is created by `set_threads` before any
 timing, so thread start-up is outside the measured region (with OpenMP it fell into the first
 repetition of the first parallel kernel). `OMP_NUM_THREADS` no longer has any effect.
 

@@ -43,7 +43,11 @@ void run_on_workers(std::function_ref<void(unsigned)> task) {
         return;
     }
     if (!worker_pool) set_threads(n);
-    // bulk over a shape equal to the pool size gives every pool thread exactly one index.
+    // One bulk index per logical worker. bulk promises one call per index, not one thread per
+    // index: the pinned stdexec's static_thread_pool happens to give each index its own pool
+    // thread (the fuzz test checks four distinct threads), but other schedulers need not.
+    // Nothing relies on that mapping: tasks never wait for one another, and each index owns its
+    // scratch and partial sum, so indices that share a thread just run one after the other.
     stdexec::sync_wait(stdexec::schedule(worker_pool->get_scheduler()) |
                        stdexec::bulk(stdexec::par, n, [task](unsigned worker) { task(worker); }));
 }

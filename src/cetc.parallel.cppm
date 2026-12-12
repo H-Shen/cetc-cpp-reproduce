@@ -13,8 +13,10 @@ void set_threads(unsigned count);
 // The worker count parallel kernels use.
 unsigned threads();
 
-// Runs task(worker) once for every worker in [0, threads()) and waits for all of them.
-// With one worker the task runs on the calling thread. A task's exception reaches the caller.
+// Runs task(worker) once for every logical worker index in [0, threads()) and waits for all of
+// them. Indices are not bound to distinct threads (two may run on one thread, one after the
+// other), so a task must never wait for another. With one worker the task runs on the calling
+// thread. A task's exception reaches the caller.
 void run_on_workers(std::function_ref<void(unsigned)> task);
 
 }  // namespace cetc::par
