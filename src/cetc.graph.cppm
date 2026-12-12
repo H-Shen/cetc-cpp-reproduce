@@ -1,36 +1,34 @@
-#pragma once
-
-#include <algorithm>
-#include <cstdint>
+// Undirected CSR graph: construction and invariant validation.
+module;
+// stderr and EXIT_FAILURE are macros, which a named module cannot export.
 #include <cstdio>
 #include <cstdlib>
-#include <ranges>
-#include <span>
-#include <string_view>
-#include <utility>
-#include <vector>
+export module cetc.graph;
+import std;
 
 // Undirected CSR with sorted adjacency lists storing both directions.
 
-struct Graph {
+export struct Graph {
     std::uint32_t n = 0;
     // Offsets need 64 bits to index 2m adjacency entries.
     std::vector<std::uint64_t> row;  // size n + 1
     std::vector<std::uint32_t> col;  // size 2m
 
-    [[nodiscard]] std::uint64_t num_edges() const noexcept {
+    // In-class definitions attached to a named module are not implicitly inline; these are
+    // declared inline so importing kernels can inline them as they did from the header.
+    [[nodiscard]] inline std::uint64_t num_edges() const noexcept {
         return static_cast<std::uint64_t>(col.size() / 2);
     }
-    [[nodiscard]] std::span<const std::uint32_t> neighbors(std::uint32_t v) const noexcept {
+    [[nodiscard]] inline std::span<const std::uint32_t> neighbors(std::uint32_t v) const noexcept {
         return {col.data() + row[v], col.data() + row[v + 1]};
     }
-    [[nodiscard]] bool has_edge(std::uint32_t u, std::uint32_t v) const noexcept {
+    [[nodiscard]] inline bool has_edge(std::uint32_t u, std::uint32_t v) const noexcept {
         return std::ranges::binary_search(neighbors(u), v);
     }
 };
 
 // Build CSR from a list of undirected edges; drops self-loops and duplicates.
-inline Graph build_graph(std::uint32_t n, std::vector<std::pair<std::uint32_t, std::uint32_t>> edges) {
+export Graph build_graph(std::uint32_t n, std::vector<std::pair<std::uint32_t, std::uint32_t>> edges) {
     Graph g;
     g.n = n;
 
@@ -61,7 +59,7 @@ inline Graph build_graph(std::uint32_t n, std::vector<std::pair<std::uint32_t, s
 }
 
 // Validate the shared CSR once, outside timing.
-inline void validate_graph(Graph const& g) {
+export void validate_graph(Graph const& g) {
     auto fail = [](std::string_view what) {
         std::fprintf(stderr, "error: internal graph invariant violated: %.*s\n",
                      static_cast<int>(what.size()), what.data());
@@ -89,4 +87,3 @@ inline void validate_graph(Graph const& g) {
         for (std::uint32_t w : g.neighbors(v))
             if (!g.has_edge(w, v)) fail("adjacency is not symmetric");
 }
-

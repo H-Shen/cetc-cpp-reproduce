@@ -1,17 +1,9 @@
-#pragma once
-
-#include "graph.hpp"
-
-#include <algorithm>
-#include <atomic>
-#include <cstddef>
-#include <cstdint>
-#include <limits>
-#include <numeric>
-#include <ranges>
-#include <span>
-#include <utility>
-#include <vector>
+// Implementation of cetc.kernels. Function bodies, OpenMP pragmas and types are carried over
+// unchanged from the reference header; only the exported entry points lose `inline`, because
+// their declarations are owned by the module interface.
+module cetc.kernels;
+import std;
+import cetc.graph;
 
 inline constexpr std::uint32_t kNoLevel = std::numeric_limits<std::uint32_t>::max();
 
@@ -61,7 +53,7 @@ inline std::uint64_t intersect_hash(Graph const& g, std::vector<char>& hash, std
 }
 
 // BFS levels for every connected component.
-inline std::vector<std::uint32_t> bfs_levels(Graph const& g) {
+std::vector<std::uint32_t> bfs_levels(Graph const& g) {
     std::vector<std::uint32_t> level(g.n, kNoLevel);
     std::vector<std::uint32_t> q;
     q.reserve(g.n);
@@ -136,7 +128,7 @@ inline std::vector<std::uint32_t> bfs_levels_parallel(Graph const& g) {
 }
 
 // Covering ratio: horizontal undirected edges / m (Definition 1).
-inline double covering_ratio(Graph const& g, std::span<const std::uint32_t> level) {
+double covering_ratio(Graph const& g, std::span<const std::uint32_t> level) {
     std::uint64_t horiz = 0;
     for (std::uint32_t u = 0; u < g.n; ++u)
         for (std::uint32_t v : g.neighbors(u))
@@ -145,7 +137,7 @@ inline double covering_ratio(Graph const& g, std::span<const std::uint32_t> leve
 }
 
 // Algorithm 1: Triples
-inline std::uint64_t triples(Graph const& g) {
+std::uint64_t triples(Graph const& g) {
     std::uint64_t T = 0;
     for (std::uint32_t u = 0; u < g.n; ++u)
         for (std::uint32_t v = 0; v < g.n; ++v)
@@ -155,7 +147,7 @@ inline std::uint64_t triples(Graph const& g) {
 }
 
 // Algorithm 2: Tree-listing (Itai-Rodeh)
-inline std::uint64_t tree_listing(Graph const& g) {
+std::uint64_t tree_listing(Graph const& g) {
     std::vector<std::vector<std::uint32_t>> adj(g.n);
     for (std::uint32_t v = 0; v < g.n; ++v) {
         auto nb = g.neighbors(v);
@@ -213,7 +205,7 @@ inline std::uint64_t tree_listing(Graph const& g) {
 }
 
 // Algorithm 3: Vertex-Iterator
-inline std::uint64_t vertex_iterator(Graph const& g) {
+std::uint64_t vertex_iterator(Graph const& g) {
     // With both directions stored in CSR, Algorithm 3 has the same loop nest as Algorithm 4.
     std::uint64_t T = 0;
     for (std::uint32_t u = 0; u < g.n; ++u)
@@ -222,7 +214,7 @@ inline std::uint64_t vertex_iterator(Graph const& g) {
 }
 
 // Algorithm 4: Edge-Iterator
-inline std::uint64_t edge_iterator(Graph const& g) {
+std::uint64_t edge_iterator(Graph const& g) {
     std::uint64_t T = 0;
     for (std::uint32_t u = 0; u < g.n; ++u)
         for (std::uint32_t v : g.neighbors(u)) T += intersect_mergepath(g.neighbors(u), g.neighbors(v));
@@ -230,7 +222,7 @@ inline std::uint64_t edge_iterator(Graph const& g) {
 }
 
 // Algorithm 5: Forward (F)
-inline std::uint64_t forward(Graph const& g) {
+std::uint64_t forward(Graph const& g) {
     std::uint64_t T = 0;
     std::vector<std::vector<std::uint32_t>> A(g.n);
     for (std::uint32_t u = 0; u < g.n; ++u)
@@ -243,7 +235,7 @@ inline std::uint64_t forward(Graph const& g) {
 }
 
 // Algorithm 6: Forward-Hashed (FH)
-inline std::uint64_t forward_hashed(Graph const& g) {
+std::uint64_t forward_hashed(Graph const& g) {
     std::uint64_t T = 0;
     std::vector<std::vector<std::uint32_t>> A(g.n);
     std::vector<char> hash(g.n, 0);
@@ -260,7 +252,7 @@ inline std::uint64_t forward_hashed(Graph const& g) {
 }
 
 // Algorithm 7: Parallel Edge Iterator with MergePath (EMP)
-inline std::uint64_t edge_iterator_mergepath_par(Graph const& g) {
+std::uint64_t edge_iterator_mergepath_par(Graph const& g) {
     std::uint64_t T = 0;
 #pragma omp parallel for schedule(dynamic) reduction(+ : T)
     for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui)
@@ -270,7 +262,7 @@ inline std::uint64_t edge_iterator_mergepath_par(Graph const& g) {
 }
 
 // Algorithm 8: Parallel Edge Iterator with Binary Search (EBP)
-inline std::uint64_t edge_iterator_binarysearch_par(Graph const& g) {
+std::uint64_t edge_iterator_binarysearch_par(Graph const& g) {
     std::uint64_t T = 0;
 #pragma omp parallel for schedule(dynamic) reduction(+ : T)
     for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui)
@@ -281,7 +273,7 @@ inline std::uint64_t edge_iterator_binarysearch_par(Graph const& g) {
 }
 
 // Algorithm 9: Parallel Edge Iterator with Hash (EHP)
-inline std::uint64_t edge_iterator_hash_par(Graph const& g) {
+std::uint64_t edge_iterator_hash_par(Graph const& g) {
     std::uint64_t T = 0;
 #pragma omp parallel reduction(+ : T)
     {
@@ -318,15 +310,15 @@ inline std::uint64_t cetc_seq_core(Graph const& g, std::span<const std::uint32_t
     return T;
 }
 
-inline std::uint64_t cetc_seq(Graph const& g) { return cetc_seq_core(g, bfs_levels(g)); }
+std::uint64_t cetc_seq(Graph const& g) { return cetc_seq_core(g, bfs_levels(g)); }
 
 // Algorithm 11: CETC Forward Exchanging (CETC-Seq-FE)
 // Follows C tc_bader_hybrid, not the pseudocode: small graphs (CSR entries) or c > 0.7
 // use Forward-Hashed rather than Forward.
-inline constexpr double kThreshold = 0.7;
-inline constexpr std::size_t kAuthorAdjacencyCutoff = 100'000;  // C _BADER_RECURSIVE_BASE
+// kThreshold = 0.7 and kAuthorAdjacencyCutoff = 100'000 (C _BADER_RECURSIVE_BASE) are
+// exported from the module interface.
 
-inline std::uint64_t cetc_seq_fe(Graph const& g) {
+std::uint64_t cetc_seq_fe(Graph const& g) {
     auto level = bfs_levels(g);
     const double c = covering_ratio(g, level);
     if (g.col.size() < kAuthorAdjacencyCutoff || c > kThreshold) return forward_hashed(g);
@@ -403,7 +395,7 @@ inline std::uint64_t count_cross(Graph const& g0, Graph const& g1) {
 }
 
 // Algorithm 12: CETC Split (CETC-Seq-S)
-inline std::uint64_t cetc_seq_s(Graph const& g) {
+std::uint64_t cetc_seq_s(Graph const& g) {
     auto level = bfs_levels(g);
     auto [g0, g1] = split_by_level(g, level);
     return forward_hashed(g0) + count_cross(g0, g1);
@@ -412,7 +404,7 @@ inline std::uint64_t cetc_seq_s(Graph const& g) {
 // Algorithm 13: CETC-Split Recursive (CETC-Seq-SR)
 // Follows C tc_bader_recursive: recurse while G0 has >= 100,000 CSR entries. BFS tree edges
 // always leave G0, so G0 strictly shrinks and recursion terminates.
-inline std::uint64_t cetc_seq_sr(Graph const& g) {
+std::uint64_t cetc_seq_sr(Graph const& g) {
     auto level = bfs_levels(g);
     auto [g0, g1] = split_by_level(g, level);
 
@@ -426,7 +418,7 @@ inline std::uint64_t cetc_seq_sr(Graph const& g) {
 }
 
 // Algorithm 14: Shared-Memory Parallel CETC (CETC-SM)
-inline std::uint64_t cetc_sm(Graph const& g) {
+std::uint64_t cetc_sm(Graph const& g) {
     auto level = bfs_levels_parallel(g);
     std::uint64_t c1 = 0, c2 = 0;
 #pragma omp parallel reduction(+ : c1, c2)
@@ -517,7 +509,7 @@ inline Graph reorder_by_degree(Graph const& g) {
 }
 
 // W / WD: wedge checking
-inline std::uint64_t wedge(Graph const& g) {
+std::uint64_t wedge(Graph const& g) {
     std::uint64_t T = 0;
     for (std::uint32_t i = 0; i < g.n; ++i) {
         auto nb = g.neighbors(i);
@@ -530,7 +522,7 @@ inline std::uint64_t wedge(Graph const& g) {
     return T / 6;
 }
 
-inline std::uint64_t wedge_do(Graph const& g) {
+std::uint64_t wedge_do(Graph const& g) {
     std::uint64_t T = 0;
     for (std::uint32_t i = 0; i < g.n; ++i) {
         auto nb = g.neighbors(i);
@@ -546,7 +538,7 @@ inline std::uint64_t wedge_do(Graph const& g) {
 }
 
 // edge iterators: the remaining sequential intersection methods
-inline std::uint64_t edge_iterator_do(Graph const& g) {
+std::uint64_t edge_iterator_do(Graph const& g) {
     std::uint64_t T = 0;
     for (std::uint32_t u = 0; u < g.n; ++u)
         for (std::uint32_t v : g.neighbors(u))
@@ -554,14 +546,14 @@ inline std::uint64_t edge_iterator_do(Graph const& g) {
     return T / 3;
 }
 
-inline std::uint64_t edge_iterator_binarysearch(Graph const& g) {
+std::uint64_t edge_iterator_binarysearch(Graph const& g) {
     std::uint64_t T = 0;
     for (std::uint32_t u = 0; u < g.n; ++u)
         for (std::uint32_t v : g.neighbors(u)) T += intersect_binary_search(g.neighbors(u), g.neighbors(v));
     return T / 6;
 }
 
-inline std::uint64_t edge_iterator_binarysearch_do(Graph const& g) {
+std::uint64_t edge_iterator_binarysearch_do(Graph const& g) {
     std::uint64_t T = 0;
     for (std::uint32_t u = 0; u < g.n; ++u)
         for (std::uint32_t v : g.neighbors(u))
@@ -569,7 +561,7 @@ inline std::uint64_t edge_iterator_binarysearch_do(Graph const& g) {
     return T / 3;
 }
 
-inline std::uint64_t edge_iterator_partition(Graph const& g) {
+std::uint64_t edge_iterator_partition(Graph const& g) {
     std::uint64_t T = 0;
     std::span<const std::uint32_t> all{g.col};
     for (std::uint32_t u = 0; u < g.n; ++u)
@@ -579,7 +571,7 @@ inline std::uint64_t edge_iterator_partition(Graph const& g) {
     return T / 6;
 }
 
-inline std::uint64_t edge_iterator_partition_do(Graph const& g) {
+std::uint64_t edge_iterator_partition_do(Graph const& g) {
     std::uint64_t T = 0;
     std::span<const std::uint32_t> all{g.col};
     for (std::uint32_t u = 0; u < g.n; ++u)
@@ -591,7 +583,7 @@ inline std::uint64_t edge_iterator_partition_do(Graph const& g) {
     return T / 3;
 }
 
-inline std::uint64_t edge_iterator_hash(Graph const& g) {
+std::uint64_t edge_iterator_hash(Graph const& g) {
     std::uint64_t T = 0;
     std::vector<char> hash(g.n, 0);
     for (std::uint32_t u = 0; u < g.n; ++u)
@@ -599,7 +591,7 @@ inline std::uint64_t edge_iterator_hash(Graph const& g) {
     return T / 6;
 }
 
-inline std::uint64_t edge_iterator_hash_do(Graph const& g) {
+std::uint64_t edge_iterator_hash_do(Graph const& g) {
     std::uint64_t T = 0;
     std::vector<char> hash(g.n, 0);
     for (std::uint32_t u = 0; u < g.n; ++u)
@@ -609,18 +601,18 @@ inline std::uint64_t edge_iterator_hash_do(Graph const& g) {
 }
 
 // FHD, CETC-Seq-D, CETC-Seq-SD: degree ordering
-inline std::uint64_t forward_hashed_degree(Graph const& g) { return forward_hashed(reorder_by_degree(g)); }
+std::uint64_t forward_hashed_degree(Graph const& g) { return forward_hashed(reorder_by_degree(g)); }
 
-inline std::uint64_t cetc_seq_d(Graph const& g) {
+std::uint64_t cetc_seq_d(Graph const& g) {
     const Graph h = reorder_by_degree(g);
     return cetc_seq_core(h, bfs_levels(h));
 }
 
-inline std::uint64_t cetc_seq_sd(Graph const& g) { return cetc_seq_s(reorder_by_degree(g)); }
+std::uint64_t cetc_seq_sd(Graph const& g) { return cetc_seq_s(reorder_by_degree(g)); }
 
 // TS: tri_simple (Davis)
 // Masked A*A accumulation; each triangle contributes six matches.
-inline std::uint64_t davis(Graph const& g) {
+std::uint64_t davis(Graph const& g) {
     std::vector<char> mark(g.n, 0);
     std::uint64_t T = 0;
     for (std::uint32_t j = 0; j < g.n; ++j) {
@@ -634,7 +626,7 @@ inline std::uint64_t davis(Graph const& g) {
 
 // LA: linear algebra without matrix multiplication (Low et al.)
 // Check bounds before row access; the C reference uses pointer arithmetic.
-inline std::uint64_t low(Graph const& g) {
+std::uint64_t low(Graph const& g) {
     const std::ptrdiff_t n = static_cast<std::ptrdiff_t>(g.n);
     if (n < 3) return 0;
 
@@ -672,7 +664,7 @@ inline std::uint64_t low(Graph const& g) {
 }
 
 // parallel variants
-inline std::uint64_t wedge_par(Graph const& g) {
+std::uint64_t wedge_par(Graph const& g) {
     std::uint64_t T = 0;
 #pragma omp parallel for schedule(dynamic) reduction(+ : T)
     for (std::ptrdiff_t ii = 0; ii < std::ptrdiff_t(g.n); ++ii) {
@@ -686,7 +678,7 @@ inline std::uint64_t wedge_par(Graph const& g) {
     return T / 6;
 }
 
-inline std::uint64_t wedge_do_par(Graph const& g) {
+std::uint64_t wedge_do_par(Graph const& g) {
     std::uint64_t T = 0;
 #pragma omp parallel for schedule(dynamic) reduction(+ : T)
     for (std::ptrdiff_t ii = 0; ii < std::ptrdiff_t(g.n); ++ii) {
@@ -703,7 +695,7 @@ inline std::uint64_t wedge_do_par(Graph const& g) {
     return T;
 }
 
-inline std::uint64_t edge_iterator_mergepath_do_par(Graph const& g) {
+std::uint64_t edge_iterator_mergepath_do_par(Graph const& g) {
     std::uint64_t T = 0;
 #pragma omp parallel for schedule(dynamic) reduction(+ : T)
     for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui)
@@ -714,7 +706,7 @@ inline std::uint64_t edge_iterator_mergepath_do_par(Graph const& g) {
     return T / 3;
 }
 
-inline std::uint64_t edge_iterator_binarysearch_do_par(Graph const& g) {
+std::uint64_t edge_iterator_binarysearch_do_par(Graph const& g) {
     std::uint64_t T = 0;
 #pragma omp parallel for schedule(dynamic) reduction(+ : T)
     for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui)
@@ -725,7 +717,7 @@ inline std::uint64_t edge_iterator_binarysearch_do_par(Graph const& g) {
     return T / 3;
 }
 
-inline std::uint64_t edge_iterator_partition_par(Graph const& g) {
+std::uint64_t edge_iterator_partition_par(Graph const& g) {
     std::span<const std::uint32_t> all{g.col};
     std::uint64_t T = 0;
 #pragma omp parallel for schedule(dynamic) reduction(+ : T)
@@ -737,7 +729,7 @@ inline std::uint64_t edge_iterator_partition_par(Graph const& g) {
     return T / 6;
 }
 
-inline std::uint64_t edge_iterator_partition_do_par(Graph const& g) {
+std::uint64_t edge_iterator_partition_do_par(Graph const& g) {
     std::span<const std::uint32_t> all{g.col};
     std::uint64_t T = 0;
 #pragma omp parallel for schedule(dynamic) reduction(+ : T)
@@ -751,7 +743,7 @@ inline std::uint64_t edge_iterator_partition_do_par(Graph const& g) {
     return T / 3;
 }
 
-inline std::uint64_t edge_iterator_hash_do_par(Graph const& g) {
+std::uint64_t edge_iterator_hash_do_par(Graph const& g) {
     std::uint64_t T = 0;
 #pragma omp parallel reduction(+ : T)
     {
@@ -766,4 +758,3 @@ inline std::uint64_t edge_iterator_hash_do_par(Graph const& g) {
 }
 
 }  // namespace cetc
-

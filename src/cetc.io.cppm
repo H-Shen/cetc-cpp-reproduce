@@ -1,23 +1,14 @@
-#pragma once
-
-#include "graph.hpp"
-
-#include <charconv>
-#include <cctype>
-#include <cstdint>
+// Matrix Market loading; only the graph-loading entry point is exported.
+module;
+// stderr and EXIT_FAILURE are macros, which a named module cannot export.
 #include <cstdio>
 #include <cstdlib>
-#include <exception>
-#include <fstream>
-#include <limits>
-#include <ranges>
-#include <sstream>
-#include <string>
-#include <utility>
-#include <vector>
+export module cetc.io;
+import std;
+import cetc.graph;
 
 // Matrix Market coordinate input: one-based indices and field-dependent values.
-inline Graph read_matrix_market(std::string const& path) {
+export Graph read_matrix_market(std::string const& path) {
     std::ifstream in(path);
     if (!in) {
         std::fprintf(stderr, "error: cannot open %s\n", path.c_str());
@@ -177,4 +168,3 @@ inline Graph read_matrix_market(std::string const& path) {
 
     return build_graph(rows, std::move(edges));
 }
-

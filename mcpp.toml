@@ -1,0 +1,65 @@
+# mcpp manifest for the CETC reproduction (pinned to mcpp 2026.12.12.1; see docs/toolchain.md).
+# Build through ./scripts/cetc, which runs mcpp inside the pinned container offline.
+
+[package]
+name = "cetc"
+version = "0.2.0"
+standard = "c++26"
+description = "Reproduction of Cover Edge-Based Novel Triangle Counting (Bader et al.)"
+repo = "https://github.com/H-Shen/cetc-cpp-reproduce"
+mcpp = ">=2026.12.12.1"
+
+# A full version is its own pin; mcpp writes no lock record for it.
+[toolchain]
+default = "gcc@16.2.0"
+
+[build]
+default-profile = "portable"
+sources = ["src/**/*.cppm", "src/**/*.cpp"]
+# OpenMP reaches every C++ unit and every link. The kernels use no omp_* calls; the CLI and
+# the fuzz test include <omp.h> themselves.
+cxxflags = ["-fopenmp", "-Wall", "-Wextra"]
+ldflags = ["-fopenmp"]
+# Link libstdc++ and libgomp from the managed toolchain as shared libraries, as the reference
+# build did. mcpp's default (-static-libstdc++) duplicates 780 libstdc++ symbols that
+# libasan.so also loads in the diagnostic profile.
+cxx_runtime = "toolchain-coupled"
+
+[targets.tc]
+kind = "bin"
+main = "src/main.cpp"
+
+[targets.fuzz]
+kind = "bin"
+main = "tests/fuzz.cpp"
+
+# tests/fuzz.cpp is a program the runner executes, not an mtest file.
+[test]
+discover = []
+
+# Reproduction default: -O2 for x86-64 baseline ISA; no NDEBUG, LTO or fast-math, as in the
+# reference recipe (-std=c++23 -O2 -march=x86-64 -fopenmp -Wall -Wextra).
+[profile.portable]
+opt = 2
+debug = false
+ndebug = false
+lto = false
+cxxflags = ["-march=x86-64"]
+
+# Opt-in only, on the machine that runs the binaries.
+[profile.native]
+opt = 2
+debug = false
+ndebug = false
+lto = false
+cxxflags = ["-march=native"]
+
+# AddressSanitizer and UndefinedBehaviorSanitizer on every unit, the std module included, and
+# on every link.
+[profile.diag]
+opt = 1
+debug = true
+ndebug = false
+lto = false
+dialect_cxxflags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+ldflags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]

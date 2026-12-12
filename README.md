@@ -1,57 +1,97 @@
 # Reproducing the Benchmark
 
-This project attempts to reproduce the triangle-counting algorithms and selected experimental results presented in **[Cover Edge-Based Novel Triangle Counting](https://arxiv.org/abs/2403.02997)** by David A. Bader et al. (2024).
+This project reproduces the triangle-counting algorithms and selected experimental results of
+**[Cover Edge-Based Novel Triangle Counting](https://arxiv.org/abs/2403.02997)** by David A.
+Bader et al. (2024). It follows the paper's algorithms and, where the published pseudocode and
+the authors' public C code differ, the C code.
 
-The implementation follows the algorithms described in the paper, with additional reference to the authors' publicly available C source code where implementation details differ from the published pseudocode. The benchmark suite is designed to evaluate correctness, reproducibility, and performance across different graph sizes and execution configurations.
+The code is a small module-first C++26 project built by [mcpp](https://github.com/mcpp-community/mcpp)
+with an mcpp-managed GCC 16.2.0 and OpenMP. The whole workflow runs in Docker: the host needs
+only Docker, this checkout and a POSIX shell.
 
-## Building and Running
-
-Run the benchmark from this directory using a POSIX-compatible shell. The following commands use Ubuntu 26.04 LTS as an example:
-
-```sh
-sudo apt-get update
-sudo apt-get install -y g++-15 make python3
-make benchmark CXX=g++-15 ARCH=x86-64
-```
-
-If your system provides a different version of `g++`, adjust `CXX` accordingly.
-
-The project uses C++23, `-O2`, and OpenMP. By default, the build enables `-march=native` for architecture-specific optimizations. Setting `ARCH` explicitly overrides this default.
-
-## Benchmark Coverage
-
-The default benchmark performs the following steps:
-
-1. **Fuzz testing:** Builds and runs `fuzz.cpp` to validate every algorithm against seeded random graphs, including tests that exercise the large-graph execution paths of CETC-Seq-FE and CETC-Seq-SR.
-2. **Small-graph validation:** Tests all 35 algorithms on 10 small graphs using 1 and 4 threads, with 2 repetitions per configuration.
-3. **RMAT benchmarking:** Validates 34 algorithms (excluding Triples) on the paper's RMAT graphs at scales 6, 8, and 10, then measures the execution times of six selected kernels over 10 repetitions.
-4. **Independent verification:** Cross-checks all triangle counts against a separate bitset-based reference implementation.
-
-## Benchmark Results
-
-Results are saved under `benchmark/results/latest/`, which is excluded from version control:
-
-- `results.json` — execution status, benchmark configuration, and file hashes.
-- `timings.csv` — mean execution times in seconds.
-- `evidence.zip` — input graphs and execution logs.
-
-Temporary files are automatically removed upon completion.
-
-For reference, the repository also includes benchmark results obtained on macOS x86-64 under `benchmark/results/macos-x86_64/`. These results were generated using Homebrew GCC 16 with:
+## Quick start
 
 ```sh
-make benchmark RESULTS=benchmark/results/macos-x86_64
+./scripts/cetc provision     # once: build the pinned image (the only step that uses the network)
+./scripts/cetc benchmark     # the default reproduction, offline
 ```
 
-## RMAT Graph Reproducibility
+`provision` downloads the digest-pinned Ubuntu base, the mcpp 2026.12.12.1 release and the
+GCC 16.2.0 toolchain it manages (about 4 minutes and 1.3 GB of Docker image). Every other
+command runs offline in a confined container (no network, no capabilities, read-only root
+filesystem, your UID/GID) and fails clearly if the image is missing or out of date.
 
-RMAT graphs are generated using a port of the authors' `create_graph_RMAT` function from `graph.c`, with an emulation of glibc's `rand()` implementation to ensure cross-platform reproducibility.
+Benchmark parameters:
 
-The `SEED` parameter has the same semantics as `srand()`. The default value, `SEED=0`, reproduces the initial random-number sequence used by the authors' unseeded C implementation under glibc.
+```sh
+./scripts/cetc benchmark --threads 4 --loops 20 --scales 6 8 10 --seed 0
+```
 
-The generated RMAT graphs reproduce the triangle counts and covering ratios reported in Table 1 of the paper for scales 6 through 13.
+## Commands
 
-The expected triangle counts for the default benchmark scales are:
+| Command | What it does |
+| --- | --- |
+| `provision [--baseline \| --baseline-only]` | Build the pinned image; `--baseline` also builds the historical GCC 15 image, `--baseline-only` only that one |
+| `build [--profile P]` | mcpp build: `portable` (`-O2 -march=x86-64`, default), `native` (`-march=native`, opt-in), `diag` (`-O1 -g`, ASan/UBSan) |
+| `test` | Deterministic fuzz, the 10 small fixtures (35 algorithms, 1 and 4 threads), RMAT validation (34 algorithms), 39 CLI/input regressions |
+| `sanitize` | The same checks on the ASan/UBSan build |
+| `benchmark [options]` | The default reproduction (below) |
+| `run [tc arguments]` | Build, then run `tc` on your own graph |
+| `verify` | Offline acceptance suite: isolation, test, sanitize, incremental rebuild, C++26 probe, benchmark, historical results |
+| `baseline` | The unmodified reference commit with its own Makefile, runner and GCC 15 |
+| `attribution` | Controlled migration-overhead runs (see `docs/toolchain.md`) |
+| `clean [--results] [--images]` | Remove `out/build`; optionally all results and this project's images |
+
+`./scripts/cetc --help` lists every option.
+
+## Running on custom graphs
+
+```sh
+./scripts/cetc run -f graph.mtx -a cetc-seq-s -t 4 -l 10
+```
+
+The input file (Matrix Market coordinate format) is mounted read-only into the container;
+nothing else of the host is shared. `run -h` prints `tc`'s options and the algorithm list.
+
+## Benchmark coverage
+
+1. **Fuzz testing:** `tests/fuzz.cpp` validates every algorithm on seeded random graphs and
+   exercises the large-graph paths of CETC-Seq-FE and CETC-Seq-SR (including a K330 graph that
+   makes SR recurse and graphs on both sides of the FE cutoff), and checks that a four-thread
+   OpenMP region runs four threads.
+2. **Small-graph validation:** all 35 algorithms on 10 small graphs with 1 and 4 threads, 2
+   repetitions per configuration.
+3. **RMAT benchmarking:** 34 algorithms (all but Triples) validated on the paper's RMAT graphs
+   at scales 6, 8 and 10, then six kernels (`fh`, `cetc-seq`, `cetc-seq-fe`, `cetc-seq-s`,
+   `cetc-seq-sr`, `cetc-sm`) timed over 10 repetitions.
+4. **Independent verification:** every count is checked against a separate Python bitset
+   reference; the runner also checks the exact algorithm IDs, labels and order, the generated
+   graphs' SHA-256 and the paper's RMAT counts.
+
+## Results and evidence
+
+Each command writes a new directory under `out/` (ignored by Git) and never overwrites one:
+
+- `out/benchmark/<UTC time>/results.json` — status, configuration, provenance (commit, source
+  and binary hashes, compiler, flags, image, CPU, cgroup limits) and every check.
+- `timings.csv` — mean seconds per kernel and graph (same columns as before).
+- `evidence.zip` — input graphs, every `tc`/`fuzz` log and the mcpp build logs.
+- `logs/` — the mcpp build log, its JSON events and the build record.
+
+`out/verify/<UTC time>/summary.txt` lists each acceptance step with its exit status.
+
+The repository also keeps historical results from native macOS x86-64 (Homebrew GCC 16,
+C++23, `-march=native`) under `benchmark/results/macos-x86_64/`. They are not overwritten and
+are not comparable with the Docker Linux measurements this workflow produces. Timings from
+Docker Desktop on macOS are virtualized Linux; emulated amd64 on ARM is suitable for
+correctness only.
+
+## RMAT graph reproducibility
+
+RMAT graphs come from a port of the authors' `create_graph_RMAT` (`graph.c`) with an emulation
+of glibc `rand()`. `--seed` has `srand()` semantics; the default, 0, reproduces the authors'
+unseeded run. The generated graphs reproduce the triangle counts and covering ratios of the
+paper's Table 1 for scales 6 to 13. Expected counts for the default scales:
 
 | RMAT scale | Expected triangles |
 |---|---:|
@@ -59,38 +99,61 @@ The expected triangle counts for the default benchmark scales are:
 | 8 | 39,602 |
 | 10 | 187,855 |
 
-## Timing Methodology
+## Timing methodology
 
-Reported execution times include BFS preprocessing and algorithm-specific memory allocations, but exclude graph loading and reference triangle-count computation.
+Times include BFS preprocessing and algorithm-specific allocations and exclude graph loading,
+validation and the reference count. There is no warm-up and no CPU pinning, so times depend on
+the hardware, compiler, operating system and load; small-scale times are illustrative.
 
-No separate warm-up phase or CPU affinity configuration is applied. Consequently, execution times may vary depending on the hardware, compiler, operating system, and system load.
+## Implementation notes
 
-Benchmark parameters can be customized through Make variables. For example:
+Where the paper's pseudocode differs from the authors' C implementation, this project follows
+the C implementation, which the paper identifies as its complete source code:
+
+- **CETC-Seq-FE (`tc_bader_hybrid`):** uses Forward-Hashed instead of Forward when the graph
+  has fewer than 100,000 CSR adjacency entries or its covering ratio exceeds 0.7.
+- **CETC-Seq-SR (`tc_bader_recursive`):** recurses while the horizontal subgraph has at least
+  100,000 CSR adjacency entries, after removing vertices with no horizontal edges; otherwise
+  it falls back to Forward-Hashed.
+- **Intersection kernels:** binary-search and hash intersections operate on the shorter list,
+  sequentially and in parallel. Parallel kernels use dynamic vertex scheduling.
+
+## Code layout
+
+| Path | Contents |
+| --- | --- |
+| `src/cetc.graph.cppm` | Undirected CSR graph (32-bit vertices, 64-bit offsets), construction, validation |
+| `src/cetc.io.cppm` | Matrix Market reader |
+| `src/cetc.kernels.cppm`, `src/cetc.kernels.cpp` | The 35 algorithms (interface, implementation) |
+| `src/cetc.registry.cppm` | The canonical algorithm table with compile-time checks |
+| `src/main.cpp`, `tests/fuzz.cpp` | The `tc` CLI and the deterministic fuzz test |
+| `tests/regress.py`, `tests/probes/cxx26/` | CLI/input regressions; C++26 capability probe |
+| `benchmark/run.py` | Benchmark runner and independent reference |
+| `mcpp.toml`, `Dockerfile`, `scripts/` | Build manifest, pinned images, `cetc` CLI and in-container driver |
+| `docs/` | [`toolchain.md`](docs/toolchain.md) (pins, capabilities, measurements), [`DECISIONS.md`](docs/DECISIONS.md) |
+
+## Cleanup
 
 ```sh
-make benchmark CXX=g++-15 ARCH=x86-64 THREADS=4 LOOPS=20 SCALES="6 8 10" SEED=0
+./scripts/cetc clean                      # exported builds in out/build
+./scripts/cetc clean --results            # all of out/
+./scripts/cetc clean --results --images   # also the two project images
 ```
 
-## Implementation Notes
+Nothing else on the host is touched; no Docker volumes are created and nothing is pruned.
 
-Where the paper's pseudocode differs from the authors' publicly available C implementation, this project follows the C implementation, which the paper identifies as its complete source code.
+## Historical native recipe
 
-In particular:
-
-- **CETC-Seq-FE (`tc_bader_hybrid`):** Uses Forward-Hashed instead of Forward when the graph has fewer than 100,000 CSR adjacency entries or its covering ratio exceeds 0.7.
-- **CETC-Seq-SR (`tc_bader_recursive`):** Continues recursive decomposition while the horizontal subgraph contains at least 100,000 CSR adjacency entries, after vertices with no horizontal edges have been removed. Otherwise, it falls back to Forward-Hashed.
-- **Intersection kernels:** Binary-search and hash-based intersections operate on the shorter adjacency list in both sequential and parallel implementations. Parallel kernels use dynamic vertex scheduling.
-
-These details are preserved to maintain consistency with the authors' reference implementation.
-
-## Running on Custom Graphs
-
-To run an algorithm on a custom graph in Matrix Market format:
+Before the migration the project built natively with `make benchmark CXX=g++-15 ARCH=x86-64`
+(C++23, `-O2`, OpenMP) from header files. That exact recipe runs, unchanged and offline, from
+the pinned reference commit `9aa18d7` in the separate GCC 15 image:
 
 ```sh
-make CXX=g++-15 ARCH=x86-64
-.build/tc -f graph.mtx -a cetc-seq-s -t 4 -l 10
-make clean
+./scripts/cetc provision --baseline
+./scripts/cetc baseline
 ```
 
-This builds the executable, runs CETC-Seq-S with 4 threads and 10 repetitions, and removes the build artifacts afterward.
+## Attribution
+
+The algorithms are those of Bader et al. (2024); implementation details follow the authors'
+public C code. This is a research reproduction, not a product, and has no license file.

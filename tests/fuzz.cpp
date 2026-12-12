@@ -1,68 +1,46 @@
-#include "algorithms.hpp"
-
-#include <array>
-#include <cstdint>
+// stderr is a macro, which `import std` does not provide.
 #include <cstdio>
-#include <random>
-#include <string_view>
-#include <utility>
-#include <vector>
 
 #include <omp.h>
+
+import std;
+import cetc.graph;
+import cetc.kernels;
+import cetc.registry;
+
+// The build must really be in C++26 mode, not a C++23 fallback.
+static_assert(__cplusplus > 202302L, "expected a C++26 language mode");
 
 struct Function {
     std::string_view name;
     std::uint64_t (*run)(Graph const&);
 };
 
-static constexpr Function kAll[] = {
-    {"triples", &cetc::triples},
-    {"ir", &cetc::tree_listing},
-    {"vertex", &cetc::vertex_iterator},
-    {"w", &cetc::wedge},
-    {"wd", &cetc::wedge_do},
-    {"em", &cetc::edge_iterator},
-    {"emd", &cetc::edge_iterator_do},
-    {"eb", &cetc::edge_iterator_binarysearch},
-    {"ebd", &cetc::edge_iterator_binarysearch_do},
-    {"et", &cetc::edge_iterator_partition},
-    {"etd", &cetc::edge_iterator_partition_do},
-    {"eh", &cetc::edge_iterator_hash},
-    {"ehd", &cetc::edge_iterator_hash_do},
-    {"f", &cetc::forward},
-    {"fh", &cetc::forward_hashed},
-    {"fhd", &cetc::forward_hashed_degree},
-    {"ts", &cetc::davis},
-    {"la", &cetc::low},
-    {"cetc-seq", &cetc::cetc_seq},
-    {"cetc-seq-d", &cetc::cetc_seq_d},
-    {"cetc-seq-fe", &cetc::cetc_seq_fe},
-    {"cetc-seq-s", &cetc::cetc_seq_s},
-    {"cetc-seq-sd", &cetc::cetc_seq_sd},
-    {"cetc-seq-sr", &cetc::cetc_seq_sr},
-    {"wp", &cetc::wedge_par},
-    {"wdp", &cetc::wedge_do_par},
-    {"emp", &cetc::edge_iterator_mergepath_par},
-    {"emdp", &cetc::edge_iterator_mergepath_do_par},
-    {"ebp", &cetc::edge_iterator_binarysearch_par},
-    {"ebdp", &cetc::edge_iterator_binarysearch_do_par},
-    {"etp", &cetc::edge_iterator_partition_par},
-    {"etdp", &cetc::edge_iterator_partition_do_par},
-    {"ehp", &cetc::edge_iterator_hash_par},
-    {"ehdp", &cetc::edge_iterator_hash_do_par},
-    {"cetc-sm", &cetc::cetc_sm},
-};
+// Every registered algorithm, in registry order.
+static constexpr auto kAll = [] {
+    using cetc::registry::kAlgorithms;
+    std::array<Function, std::size(kAlgorithms)> all{};
+    for (std::size_t i = 0; i < all.size(); ++i) all[i] = {kAlgorithms[i].name, kAlgorithms[i].fn};
+    return all;
+}();
 
+// The registered algorithm with this ID; an unknown ID does not compile.
+static consteval Function registered(std::string_view id) {
+    auto const& e = cetc::registry::find(id);
+    return {e.name, e.fn};
+}
+
+// The large-branch subset is chosen here by ID; the kernels come from the registry.
 static constexpr Function kLarge[] = {
-    {"cetc-seq-fe", &cetc::cetc_seq_fe},
-    {"cetc-seq-sr", &cetc::cetc_seq_sr},
-    {"cetc-sm", &cetc::cetc_sm},
-    {"ir", &cetc::tree_listing},
-    {"et", &cetc::edge_iterator_partition},
-    {"etd", &cetc::edge_iterator_partition_do},
-    {"etp", &cetc::edge_iterator_partition_par},
-    {"etdp", &cetc::edge_iterator_partition_do_par},
-    {"la", &cetc::low},
+    registered("cetc-seq-fe"),
+    registered("cetc-seq-sr"),
+    registered("cetc-sm"),
+    registered("ir"),
+    registered("et"),
+    registered("etd"),
+    registered("etp"),
+    registered("etdp"),
+    registered("la"),
 };
 
 static std::uint64_t reference(Graph const& g) {
@@ -75,9 +53,8 @@ static std::uint64_t reference(Graph const& g) {
     return count;
 }
 
-template <std::size_t N>
 static bool check(Graph const& g, std::uint64_t expected,
-                  Function const (&functions)[N], std::string_view label) {
+                  std::span<const Function> functions, std::string_view label) {
     for (auto const& function : functions) {
         const std::uint64_t actual = function.run(g);
         if (actual != expected) {
@@ -109,9 +86,40 @@ static Graph complete_graph(std::uint32_t n) {
     return build_graph(n, std::move(edges));
 }
 
+// Threads that one OpenMP parallel region actually runs with, outside every timed kernel.
+static int observed_threads() {
+    int threads = 0;
+#pragma omp parallel
+    {
+#pragma omp single
+        threads = omp_get_num_threads();
+    }
+    return threads;
+}
+
+// The first `count` edges of a dense random edge list on n vertices.
+static Graph truncated_random_graph(std::mt19937_64& rng, std::uint32_t n, double probability,
+                                    std::size_t count) {
+    std::bernoulli_distribution present(probability);
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> edges;
+    for (std::uint32_t u = 0; u < n; ++u)
+        for (std::uint32_t v = u + 1; v < n; ++v)
+            if (present(rng)) edges.emplace_back(u, v);
+    if (edges.size() > count) edges.resize(count);
+    return build_graph(n, std::move(edges));
+}
+
 int main() {
     omp_set_dynamic(0);
     omp_set_num_threads(4);
+
+    // The four-thread configuration must really run four threads in a parallel region.
+    const int threads = observed_threads();
+    std::printf("observed OpenMP threads: %d\n", threads);
+    if (threads != 4) {
+        std::fprintf(stderr, "OpenMP ran %d threads, expected 4\n", threads);
+        return 1;
+    }
 
     std::mt19937_64 rng(0xC37C2025);
     constexpr std::array probabilities{0.0, 0.02, 0.1, 0.3, 0.7, 1.0};
@@ -143,6 +151,21 @@ int main() {
         return 1;
     }
     if (!check(dense, reference(dense), kLarge, "dense random graph")) return 1;
+
+    // FE cutoff boundary (C uses `< 100,000` CSR entries): exactly at the cutoff with c < 0.7
+    // takes the CETC branch; two entries (one edge) below it takes Forward-Hashed.
+    const std::size_t cutoff_edges = cetc::kAuthorAdjacencyCutoff / 2;
+    for (const std::size_t edges : {cutoff_edges, cutoff_edges - 1}) {
+        Graph boundary = truncated_random_graph(rng, 480, 0.5, edges);
+        const bool at_cutoff = boundary.col.size() == cetc::kAuthorAdjacencyCutoff;
+        const bool below_cutoff = boundary.col.size() == cetc::kAuthorAdjacencyCutoff - 2;
+        if (!(edges == cutoff_edges ? at_cutoff : below_cutoff) ||
+            cetc::covering_ratio(boundary, cetc::bfs_levels(boundary)) >= cetc::kThreshold) {
+            std::fputs("FE boundary graph: unexpected size or covering ratio\n", stderr);
+            return 1;
+        }
+        if (!check(boundary, reference(boundary), kLarge, "FE cutoff boundary graph")) return 1;
+    }
 
     std::puts("PASS deterministic fuzz and large-branch checks");
     return 0;
