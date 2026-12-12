@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate and benchmark the mcpp-built tc and fuzz binaries.
 
-Invoked inside the pinned container by scripts/task.py (via ./scripts/cetc). The runner never
+Invoked inside the pinned container by scripts/task.py (via ./scripts/cetc.sh). The runner never
 compiles: it takes the exact binaries mcpp produced (--binary, --fuzz-binary) and the build
 record task.py wrote (--build-info). Expected triangle counts come only from the independent
 Python bitset reference below, never from the C++ registry or kernels.

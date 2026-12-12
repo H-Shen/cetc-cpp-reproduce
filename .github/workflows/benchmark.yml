@@ -1,7 +1,9 @@
 name: Reproduce (Linux x64, mcpp + GCC 16.2.0)
 
 on:
+  # Branch pushes are covered by their pull request; only main runs on push.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -32,10 +34,10 @@ jobs:
           docker version --format 'docker {{.Server.Version}} ({{.Server.Arch}})'
 
       - name: Provision the pinned image
-        run: ./scripts/cetc provision
+        run: ./scripts/cetc.sh provision
 
       - name: Offline acceptance suite
-        run: ./scripts/cetc verify
+        run: ./scripts/cetc.sh verify
 
       - name: Upload migrated results and evidence
         if: always()
@@ -58,10 +60,10 @@ jobs:
           fetch-depth: 0
 
       - name: Provision the historical GCC 15 image
-        run: ./scripts/cetc provision --baseline-only
+        run: ./scripts/cetc.sh provision --baseline-only
 
       - name: Reference commit with its own Makefile and runner (offline)
-        run: ./scripts/cetc baseline
+        run: ./scripts/cetc.sh baseline
 
       - name: Upload baseline results
         if: always()

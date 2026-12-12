@@ -1,5 +1,5 @@
 # mcpp manifest for the CETC reproduction (pinned to mcpp 2026.12.12.1; see docs/toolchain.md).
-# Build through ./scripts/cetc, which runs mcpp inside the pinned container offline.
+# Build through ./scripts/cetc.sh, which runs mcpp inside the pinned container offline.
 
 [package]
 name = "cetc"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""In-container driver for ./scripts/cetc. Do not run on the host.
+"""In-container driver for ./scripts/cetc.sh. Do not run on the host.
 
 The checkout is mounted read-only at /src; the selected inputs are copied to a disposable
 work tree on the container's tmpfs, built there with mcpp (offline), and only /out is

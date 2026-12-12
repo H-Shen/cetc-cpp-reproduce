@@ -167,23 +167,23 @@ All new tooling—including mcpp, xlings if needed, managed GCC/LLVM, Python, sa
 
 ### 8.2 Required host-facing commands
 
-Implement these as the stable repository interface in `scripts/cetc`. The commands below are the required wrapper contract, **not** claims about upstream mcpp subcommand syntax.
+Implement these as the stable repository interface in `scripts/cetc.sh`. The commands below are the required wrapper contract, **not** claims about upstream mcpp subcommand syntax.
 
 ```sh
-./scripts/cetc provision             # build pinned image and provision toolchain
-./scripts/cetc build                 # mcpp release-portable build
-./scripts/cetc test                  # deterministic fuzz + independent validation
-./scripts/cetc sanitize              # ASan/UBSan with diagnostic profile
-./scripts/cetc benchmark             # full existing default reproduction
-./scripts/cetc benchmark --threads 4 --loops 20 --scales 6 8 10 --seed 0
-./scripts/cetc run -f graph.mtx -a cetc-seq-s -t 4 -l 10
-./scripts/cetc verify                # offline full acceptance suite, no provisioning
-./scripts/cetc clean                 # remove only this project's generated build/cache data
+./scripts/cetc.sh provision             # build pinned image and provision toolchain
+./scripts/cetc.sh build                 # mcpp release-portable build
+./scripts/cetc.sh test                  # deterministic fuzz + independent validation
+./scripts/cetc.sh sanitize              # ASan/UBSan with diagnostic profile
+./scripts/cetc.sh benchmark             # full existing default reproduction
+./scripts/cetc.sh benchmark --threads 4 --loops 20 --scales 6 8 10 --seed 0
+./scripts/cetc.sh run -f graph.mtx -a cetc-seq-s -t 4 -l 10
+./scripts/cetc.sh verify                # offline full acceptance suite, no provisioning
+./scripts/cetc.sh clean                 # remove only this project's generated build/cache data
 ```
 
 `provision` is explicit and idempotent. `build`, `test`, `sanitize`, `run`, `benchmark` and `verify` fail clearly if the pinned environment is missing; they do not secretly install packages. The wrapper uses safely quoted argument vectors, checks input/output paths, propagates subprocess status, and supports output selection without overwriting historical evidence. `run` mounts only a needed external input file/directory read-only if outside the checkout. Document exact defaults, output locations, offline behavior, and how to remove the project-specific image/volumes explicitly. Do not delete previous results by default in `clean`. Do not use Compose/Kubernetes for a single process workload.
 
-For interactive editing, optional `scripts/cetc dev` MAY expose the project checkout writable (not host home). A containerized mcppls/clangd, `clang-format`, or debugger is optional, not a mandatory installation. Prefer tools already provided by the managed toolchain. Avoid requiring an IDE or editor extension. Any additional profiling privileges require a separate documented opt-in; not needed for acceptance.
+For interactive editing, optional `scripts/cetc.sh dev` MAY expose the project checkout writable (not host home). A containerized mcppls/clangd, `clang-format`, or debugger is optional, not a mandatory installation. Prefer tools already provided by the managed toolchain. Avoid requiring an IDE or editor extension. Any additional profiling privileges require a separate documented opt-in; not needed for acceptance.
 
 ## 9. Phase 5 — Benchmark runner integration
 
@@ -239,7 +239,7 @@ Investigate reproducible regressions exceeding 10% in measurable, stable kernels
 
 Update `.github/workflows/benchmark.yml` to use the same pinned Docker workflow as local usage: checkout without persisted credentials, provision, offline verification and evidence upload with `if: always()`. Retain minimal `contents: read` permissions; pin third-party Actions to verified SHAs. Do not `sudo apt` install build dependencies on the CI host. Use explicit timeouts adequate for first-time toolchain provisioning (the existing `timeout-minutes: 10` must be raised); do not weaken correctness coverage to meet an old ten-minute deadline. Use distinct artifact names for migrated results and baseline comparison. Do not make pull-request workflows publish images or release packages automatically.
 
-Update README to lead with `./scripts/cetc provision` and `./scripts/cetc benchmark`, then custom graph commands, results/evidence locations and cleanup. Explain paper attribution, scope, preserved implementation choices and the difference between historical native macOS data and new Docker Linux data. Remove outdated direct GCC/Make installation instructions from the primary workflow; baseline instructions may remain under a clearly marked historical section.
+Update README to lead with `./scripts/cetc.sh provision` and `./scripts/cetc.sh benchmark`, then custom graph commands, results/evidence locations and cleanup. Explain paper attribution, scope, preserved implementation choices and the difference between historical native macOS data and new Docker Linux data. Remove outdated direct GCC/Make installation instructions from the primary workflow; baseline instructions may remain under a clearly marked historical section.
 
 Write `docs/DECISIONS.md` with concise records for mcpp vs legacy build, module boundaries, preserved OpenMP, reflection/contracts outcome, Docker isolation and reproducibility. Write `docs/toolchain.md` with exact pinning, real build/profile commands, capability results and known limitations. Keep docs proportionate to this small repository. This repository is a research reproduction, not a product: it carries no license file and none is added unless the original authors require one. Cite the paper and acknowledge the authors' public C code as the reference for implementation details; do not claim permission to redistribute their code.
 

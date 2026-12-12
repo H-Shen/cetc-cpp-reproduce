@@ -11,7 +11,7 @@ modules and three profiles; mcpp resolves the managed GCC 16.2.0, scans module d
 builds, links and writes `compile_commands.json`. `benchmark/run.py` no longer compiles: it
 receives the exact binaries mcpp produced (`--binary`, `--fuzz-binary`) and the build record
 `scripts/task.py` wrote. The Makefile is removed; the original recipe is still reproducible
-from the pinned commit with `./scripts/cetc baseline`.
+from the pinned commit with `./scripts/cetc.sh baseline`.
 
 **Why.** One build description, a toolchain the project pins rather than whatever the host
 has, and a runner that cannot pick a stale binary or a different compiler.
@@ -108,7 +108,7 @@ used: the reproduction's scheduling model is OpenMP.
 
 ## D7. Performance attribution
 
-`./scripts/cetc attribution` runs, in one container and interleaved with rotating order, the
+`./scripts/cetc.sh attribution` runs, in one container and interleaved with rotating order, the
 reference commit's own runner with the managed GCC 16.2.0 in C++23 (A) and C++26 (B), B with
 mcpp's default code-generation flags (B+), and the migrated module build (C), all with
 `-O2 -march=x86-64 -fopenmp`. It reports the median of per-run means with min/max and the
@@ -118,7 +118,7 @@ comparison.
 
 ## D8. Docker isolation
 
-- Host prerequisites: Docker, a checkout, a POSIX shell. `scripts/cetc` installs nothing and
+- Host prerequisites: Docker, a checkout, a POSIX shell. `scripts/cetc.sh` installs nothing and
   edits no host configuration.
 - `provision` is the only networked step. It builds the image from a digest-pinned Ubuntu
   26.04 base, packages from the Ubuntu snapshot of 2026-12-11, and the mcpp release asset

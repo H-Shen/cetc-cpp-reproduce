@@ -12,8 +12,8 @@ only Docker, this checkout and a POSIX shell.
 ## Quick start
 
 ```sh
-./scripts/cetc provision     # once: build the pinned image (the only step that uses the network)
-./scripts/cetc benchmark     # the default reproduction, offline
+./scripts/cetc.sh provision     # once: build the pinned image (the only step that uses the network)
+./scripts/cetc.sh benchmark     # the default reproduction, offline
 ```
 
 `provision` downloads the digest-pinned Ubuntu base, the mcpp 2026.12.12.1 release and the
@@ -24,7 +24,7 @@ filesystem, your UID/GID) and fails clearly if the image is missing or out of da
 Benchmark parameters:
 
 ```sh
-./scripts/cetc benchmark --threads 4 --loops 20 --scales 6 8 10 --seed 0
+./scripts/cetc.sh benchmark --threads 4 --loops 20 --scales 6 8 10 --seed 0
 ```
 
 ## Commands
@@ -42,12 +42,12 @@ Benchmark parameters:
 | `attribution` | Controlled migration-overhead runs (see `docs/toolchain.md`) |
 | `clean [--results] [--images]` | Remove `out/build`; optionally all results and this project's images |
 
-`./scripts/cetc --help` lists every option.
+`./scripts/cetc.sh --help` lists every option.
 
 ## Running on custom graphs
 
 ```sh
-./scripts/cetc run -f graph.mtx -a cetc-seq-s -t 4 -l 10
+./scripts/cetc.sh run -f graph.mtx -a cetc-seq-s -t 4 -l 10
 ```
 
 The input file (Matrix Market coordinate format) is mounted read-only into the container;
@@ -135,9 +135,9 @@ the C implementation, which the paper identifies as its complete source code:
 ## Cleanup
 
 ```sh
-./scripts/cetc clean                      # exported builds in out/build
-./scripts/cetc clean --results            # all of out/
-./scripts/cetc clean --results --images   # also the two project images
+./scripts/cetc.sh clean                      # exported builds in out/build
+./scripts/cetc.sh clean --results            # all of out/
+./scripts/cetc.sh clean --results --images   # also the two project images
 ```
 
 Nothing else on the host is touched; no Docker volumes are created and nothing is pruned.
@@ -149,8 +149,8 @@ Before the migration the project built natively with `make benchmark CXX=g++-15 
 the pinned reference commit `9aa18d7` in the separate GCC 15 image:
 
 ```sh
-./scripts/cetc provision --baseline
-./scripts/cetc baseline
+./scripts/cetc.sh provision --baseline
+./scripts/cetc.sh baseline
 ```
 
 ## Attribution

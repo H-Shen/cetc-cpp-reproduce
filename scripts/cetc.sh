@@ -18,7 +18,7 @@ note() { printf 'cetc: %s\n' "$*" >&2; }
 
 usage() {
     cat <<'EOF'
-usage: ./scripts/cetc <command> [options]
+usage: ./scripts/cetc.sh <command> [options]
 
   provision [--baseline | --baseline-only]
                            build the pinned image (uses the network); --baseline also builds
@@ -62,9 +62,9 @@ provision_hash() { sha256_of_files Dockerfile .dockerignore mcpp.toml tests/prob
 
 require_image() {  # image [provision option]
     label=$(docker image inspect --format '{{index .Config.Labels "io.cetc.provision"}}' "$1" 2>/dev/null) ||
-        die "image $1 is missing; run ./scripts/cetc provision${2:+ $2}"
+        die "image $1 is missing; run ./scripts/cetc.sh provision${2:+ $2}"
     [ "$label" = "$(provision_hash)" ] ||
-        die "image $1 was provisioned from another Dockerfile or mcpp.toml; run ./scripts/cetc provision${2:+ $2}"
+        die "image $1 was provisioned from another Dockerfile or mcpp.toml; run ./scripts/cetc.sh provision${2:+ $2}"
 }
 
 timestamp() { date -u +%Y%m%dT%H%M%SZ; }

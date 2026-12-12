@@ -1,4 +1,4 @@
-# C++26 capability probe (not part of the reproduction build). ./scripts/cetc verify builds and
+# C++26 capability probe (not part of the reproduction build). ./scripts/cetc.sh verify builds and
 # runs it to re-check what GCC 16.2.0 supports across module boundaries; see docs/toolchain.md.
 [package]
 name = "probe26"

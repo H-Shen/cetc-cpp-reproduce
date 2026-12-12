@@ -1,4 +1,4 @@
-# Pinned build environments for the CETC reproduction. Built only by `./scripts/cetc provision`;
+# Pinned build environments for the CETC reproduction. Built only by `./scripts/cetc.sh provision`;
 # every other command runs these images with --network none, a read-only root filesystem and
 # no capabilities. See docs/toolchain.md for provenance and docs/DECISIONS.md for the design.
 
@@ -40,7 +40,7 @@ ARG GCC_VERSION=16.2.0
 ADD --checksum=sha256:35f5da6b7f630fa97ab9fb71fff5e55c3b3c5edc322225b7b9d2ecc5f7b6ff8d \
     https://github.com/mcpp-community/mcpp/releases/download/v${MCPP_VERSION}/mcpp-${MCPP_VERSION}-linux-x86_64.tar.gz \
     /tmp/mcpp.tar.gz
-# Root owns the home, so the runtime user (any UID, see scripts/cetc) reads it but cannot
+# Root owns the home, so the runtime user (any UID, see scripts/cetc.sh) reads it but cannot
 # change it. mcpp locates its home from the binary's location; MCPP_HOME states it anyway.
 ENV MCPP_HOME=/opt/mcpp PATH=/opt/mcpp/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     MCPP_NO_COLOR=1

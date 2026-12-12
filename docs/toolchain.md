@@ -60,7 +60,7 @@ also `libasan.so.8` and `libubsan.so.1` from the managed GCC.
 ## 3. Capability spike
 
 Run in disposable containers from the pinned image, with minimal projects, before migrating.
-The probes that matter for the repository are re-run by `./scripts/cetc verify`.
+The probes that matter for the repository are re-run by `./scripts/cetc.sh verify`.
 
 | Capability | Result |
 | --- | --- |
@@ -74,7 +74,7 @@ The probes that matter for the repository are re-run by `./scripts/cetc verify`.
 | Incremental rebuild | implementation edit recompiles 1 unit; interface edit recompiles all importers |
 | Clean offline rebuild, read-only root-owned home, `--network none` | pass for warmed configurations; a configuration whose `std` BMI is not cached fails with `lock-unavailable` (no download) |
 | `-march=native` profile | reuses the warmed `std` BMI (`-march` is not a dialect flag) |
-| `compile_commands.json` | generated per configuration; exported by `./scripts/cetc build` |
+| `compile_commands.json` | generated per configuration; exported by `./scripts/cetc.sh build` |
 | Runtime library resolution | managed glibc, libstdc++, libgomp; no host library |
 | Static reflection (P2996) across modules, annotations (P3394), `define_static_array`, expansion statements (P1306) | pass with `-freflection` (a dialect flag mcpp applies to the `std` module too); an annotation value must not point at a string literal (use `std::define_static_string`); a `template for` range needs `static constexpr` storage |
 | Contracts (`-fcontracts`) in one TU | `pre`, `contract_assert` enforced (default semantic `enforce`, independent of `NDEBUG`); link needs `-lstdc++exp` |
@@ -95,7 +95,7 @@ threads, RMAT 6/8/10 with 9,100 / 39,602 / 187,855 triangles — and the ASan/UB
 passed. Its 13 graph SHA-256 values equal those in
 `benchmark/results/macos-x86_64/results.json`; `benchmark/run.py` now requires them at seed 0.
 
-Migrated (`./scripts/cetc verify`, mcpp + GCC 16.2.0, C++26 modules):
+Migrated (`./scripts/cetc.sh verify`, mcpp + GCC 16.2.0, C++26 modules):
 
 | Step | Result |
 | --- | --- |
@@ -114,7 +114,7 @@ whose counts are the correctness gate) and the migration-overhead analysis below
 
 ### 5.1 Controlled attribution (managed GCC 16.2.0)
 
-`./scripts/cetc attribution --runs 7 --cpuset 0-15`, on this host: Intel Core i9-13900K
+`./scripts/cetc.sh attribution --runs 7 --cpuset 0-15`, on this host: Intel Core i9-13900K
 (CPUs 0–15 are the eight P-cores with SMT; 16–31 are E-cores), Linux 7.0.0-48, Docker 29.10.2,
 `powersave` governor, desktop not otherwise idle. The cpuset is a container setting applied
 equally to every configuration so that threads do not migrate between P- and E-cores; it is
@@ -188,7 +188,7 @@ which is why 5.1 uses a fixed cpuset.
 - mcpp adds `-ffunction-sections -fdata-sections -fPIC` to every unit; it has no switch to
   drop them per profile. Their effect is measured (B+ in section 5).
 - The `import std` caches are warmed for the manifests present at provisioning time; a change
-  to `mcpp.toml` or the probe manifest requires `./scripts/cetc provision` again (the wrapper
+  to `mcpp.toml` or the probe manifest requires `./scripts/cetc.sh provision` again (the wrapper
   detects this through the image label).
 - `fuzz` draws graphs with `std::mt19937_64` and libstdc++'s distributions; the sequence is not
   guaranteed identical across standard libraries (correctness is checked against the brute
