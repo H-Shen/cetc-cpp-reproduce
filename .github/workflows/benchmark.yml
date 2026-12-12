@@ -1,4 +1,4 @@
-name: Reproduce (Linux x64)
+name: Reproduce (Linux x64, mcpp + GCC 16.2.0)
 
 on:
   push:
@@ -12,44 +12,62 @@ defaults:
   run:
     shell: sh
 
+# The same pinned Docker workflow as local use: provision (network), then everything offline.
+# Hosted-runner timings are illustrative; no step gates on performance.
 jobs:
-  benchmark:
+  verify:
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    # First-time provisioning downloads mcpp, GCC and its companions (about 4 minutes here).
+    timeout-minutes: 60
     steps:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: Install build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y g++-15 make python3
-
-      - name: Confirm Linux x64 environment
+      - name: Confirm Linux x64 and Docker
         run: |
           test "$(uname -s)" = Linux
           test "$(uname -m)" = x86_64
-          g++-15 --version
-          python3 --version
+          docker version --format 'docker {{.Server.Version}} ({{.Server.Arch}})'
 
-      - name: Fuzz with AddressSanitizer and UBSan
-        run: |
-          mkdir -p .build
-          g++-15 -std=c++23 -O1 -g -fopenmp -Wall -Wextra \
-            -fsanitize=address,undefined -fno-sanitize-recover=all \
-            fuzz.cpp -o .build/fuzz-sanitize
-          .build/fuzz-sanitize
+      - name: Provision the pinned image
+        run: ./scripts/cetc provision
 
-      - name: Reproduce benchmark and validate counts
-        run: make benchmark CXX=g++-15 ARCH=x86-64
+      - name: Offline acceptance suite
+        run: ./scripts/cetc verify
 
-      - name: Upload results and evidence
+      - name: Upload migrated results and evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: linux-x64-gcc15-benchmark
-          path: benchmark/results/latest/
+          name: linux-x64-mcpp-gcc16-verify
+          path: out/verify/
+          if-no-files-found: warn
+          retention-days: 14
+
+  baseline:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          # The baseline is exported from the pinned reference commit.
+          fetch-depth: 0
+
+      - name: Provision the historical GCC 15 image
+        run: ./scripts/cetc provision --baseline-only
+
+      - name: Reference commit with its own Makefile and runner (offline)
+        run: ./scripts/cetc baseline
+
+      - name: Upload baseline results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: linux-x64-gcc15-baseline
+          path: out/baseline/
           if-no-files-found: warn
           retention-days: 14

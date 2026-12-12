@@ -1,0 +1,25 @@
+# C++26 capability probe (not part of the reproduction build). ./scripts/cetc verify builds and
+# runs it to re-check what GCC 16.2.0 supports across module boundaries; see docs/toolchain.md.
+[package]
+name = "probe26"
+version = "0.1.0"
+standard = "c++26"
+mcpp = ">=2026.12.12.1"
+
+[toolchain]
+default = "gcc@16.2.0"
+
+[build]
+# -freflection is a dialect flag: mcpp applies it to the std module and every unit.
+cxxflags = ["-freflection", "-fcontracts", "-Wall", "-Wextra"]
+# GCC 16 provides the default contract-violation handler in the experimental libstdc++exp.
+ldflags = ["-lstdc++exp"]
+cxx_runtime = "toolchain-coupled"
+
+[targets.probe26]
+kind = "bin"
+main = "src/main.cpp"
+
+[test]
+discover = []
+

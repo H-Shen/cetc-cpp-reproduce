@@ -1,68 +1,22 @@
 // Bader et al., Cover Edge-Based Novel Triangle Counting (Algorithms 2025, 18, 685).
 // Paper algorithms 1-14 and comparison variants; parallel kernels use OpenMP.
 
-#include "algorithms.hpp"
-#include "io.hpp"
-
-#include <algorithm>
-#include <charconv>
-#include <chrono>
-#include <cstdint>
+// stdout, stderr and EXIT_* are macros, which `import std` does not provide.
 #include <cstdio>
 #include <cstdlib>
-#include <ranges>
-#include <string>
-#include <string_view>
 
 #include <omp.h>
 
+import std;
+import cetc.graph;
+import cetc.io;
+import cetc.kernels;
+import cetc.registry;
+
 // Benchmark driver
 
-struct Entry {
-    std::string_view name;
-    std::string_view alg;
-    bool parallel;
-    std::uint64_t (*fn)(Graph const&);
-};
-
-static constexpr Entry kAlgorithms[] = {
-    // Paper key (Sec. 5)      pseudocode   parallel
-    {"triples",       "Alg 1",  false, &cetc::triples},
-    {"ir",            "Alg 2",  false, &cetc::tree_listing},
-    {"vertex",        "Alg 3",  false, &cetc::vertex_iterator},
-    {"w",             "-",      false, &cetc::wedge},
-    {"wd",            "-",      false, &cetc::wedge_do},
-    {"em",            "Alg 4",  false, &cetc::edge_iterator},
-    {"emd",           "-",      false, &cetc::edge_iterator_do},
-    {"eb",            "-",      false, &cetc::edge_iterator_binarysearch},
-    {"ebd",           "-",      false, &cetc::edge_iterator_binarysearch_do},
-    {"et",            "-",      false, &cetc::edge_iterator_partition},
-    {"etd",           "-",      false, &cetc::edge_iterator_partition_do},
-    {"eh",            "-",      false, &cetc::edge_iterator_hash},
-    {"ehd",           "-",      false, &cetc::edge_iterator_hash_do},
-    {"f",             "Alg 5",  false, &cetc::forward},
-    {"fh",            "Alg 6",  false, &cetc::forward_hashed},
-    {"fhd",           "-",      false, &cetc::forward_hashed_degree},
-    {"ts",            "-",      false, &cetc::davis},
-    {"la",            "-",      false, &cetc::low},
-    {"cetc-seq",      "Alg 10", false, &cetc::cetc_seq},
-    {"cetc-seq-d",    "-",      false, &cetc::cetc_seq_d},
-    {"cetc-seq-fe",   "Alg 11", false, &cetc::cetc_seq_fe},
-    {"cetc-seq-s",    "Alg 12", false, &cetc::cetc_seq_s},
-    {"cetc-seq-sd",   "-",      false, &cetc::cetc_seq_sd},
-    {"cetc-seq-sr",   "Alg 13", false, &cetc::cetc_seq_sr},
-    {"wp",            "-",      true,  &cetc::wedge_par},
-    {"wdp",           "-",      true,  &cetc::wedge_do_par},
-    {"emp",           "Alg 7",  true,  &cetc::edge_iterator_mergepath_par},
-    {"emdp",          "-",      true,  &cetc::edge_iterator_mergepath_do_par},
-    {"ebp",           "Alg 8",  true,  &cetc::edge_iterator_binarysearch_par},
-    {"ebdp",          "-",      true,  &cetc::edge_iterator_binarysearch_do_par},
-    {"etp",           "-",      true,  &cetc::edge_iterator_partition_par},
-    {"etdp",          "-",      true,  &cetc::edge_iterator_partition_do_par},
-    {"ehp",           "Alg 9",  true,  &cetc::edge_iterator_hash_par},
-    {"ehdp",          "-",      true,  &cetc::edge_iterator_hash_do_par},
-    {"cetc-sm",       "Alg 14", true,  &cetc::cetc_sm},
-};
+using cetc::registry::Entry;
+using cetc::registry::kAlgorithms;
 
 static void usage() {
     std::printf("usage: tc -f <graph.mtx> [options]\n");
@@ -157,7 +111,7 @@ int main(const int argc, char** argv) {
 
     for (auto const& e : kAlgorithms) {
         if (!only.empty() && only != e.name) continue;
-        if (e.name == "triples" && !want_triples && only.empty()) continue;
+        if (e.name == cetc::registry::kOptIn && !want_triples && only.empty()) continue;
 
         std::uint64_t count = 0;
         std::uint64_t bad_value = 0;
