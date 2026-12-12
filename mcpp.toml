@@ -16,13 +16,12 @@ default = "gcc@16.2.0"
 [build]
 default-profile = "portable"
 sources = ["src/**/*.cppm", "src/**/*.cpp"]
-# OpenMP reaches every C++ unit and every link. The kernels use no omp_* calls; the CLI and
-# the fuzz test include <omp.h> themselves.
-cxxflags = ["-fopenmp", "-Wall", "-Wextra"]
-ldflags = ["-fopenmp"]
-# Link libstdc++ and libgomp from the managed toolchain as shared libraries, as the reference
-# build did. mcpp's default (-static-libstdc++) duplicates 780 libstdc++ symbols that
-# libasan.so also loads in the diagnostic profile.
+# stdexec (C++26 senders, P2300 reference implementation) is header-only; the image pins it
+# under /opt/stdexec (see Dockerfile). Only src/cetc.parallel.cpp includes it.
+cxxflags = ["-isystem/opt/stdexec/include", "-Wall", "-Wextra"]
+# Link libstdc++ from the managed toolchain as a shared library, as the reference build did.
+# mcpp's default (-static-libstdc++) duplicates 780 libstdc++ symbols that libasan.so also
+# loads in the diagnostic profile.
 cxx_runtime = "toolchain-coupled"
 
 [targets.tc]
@@ -38,7 +37,7 @@ main = "tests/fuzz.cpp"
 discover = []
 
 # Reproduction default: -O2 for x86-64 baseline ISA; no NDEBUG, LTO or fast-math, as in the
-# reference recipe (-std=c++23 -O2 -march=x86-64 -fopenmp -Wall -Wextra).
+# reference recipe (-std=c++23 -O2 -march=x86-64 -fopenmp -Wall -Wextra), minus OpenMP.
 [profile.portable]
 opt = 2
 debug = false

@@ -1,11 +1,10 @@
 // stderr is a macro, which `import std` does not provide.
 #include <cstdio>
 
-#include <omp.h>
-
 import std;
 import cetc.graph;
 import cetc.kernels;
+import cetc.parallel;
 import cetc.registry;
 
 // The build must really be in C++26 mode, not a C++23 fallback.
@@ -86,15 +85,12 @@ static Graph complete_graph(std::uint32_t n) {
     return build_graph(n, std::move(edges));
 }
 
-// Threads that one OpenMP parallel region actually runs with, outside every timed kernel.
-static int observed_threads() {
-    int threads = 0;
-#pragma omp parallel
-    {
-#pragma omp single
-        threads = omp_get_num_threads();
-    }
-    return threads;
+// Distinct threads that one fan-out over the worker pool actually runs on.
+static std::size_t observed_threads() {
+    std::vector<std::thread::id> ids(cetc::par::threads());
+    cetc::par::run_on_workers([&](unsigned worker) { ids[worker] = std::this_thread::get_id(); });
+    std::ranges::sort(ids);
+    return static_cast<std::size_t>(std::ranges::distance(ids.begin(), std::ranges::unique(ids).begin()));
 }
 
 // The first `count` edges of a dense random edge list on n vertices.
@@ -110,14 +106,13 @@ static Graph truncated_random_graph(std::mt19937_64& rng, std::uint32_t n, doubl
 }
 
 int main() {
-    omp_set_dynamic(0);
-    omp_set_num_threads(4);
+    cetc::par::set_threads(4);
 
-    // The four-thread configuration must really run four threads in a parallel region.
-    const int threads = observed_threads();
-    std::printf("observed OpenMP threads: %d\n", threads);
+    // The four-worker configuration must really run on four distinct threads.
+    const std::size_t threads = observed_threads();
+    std::printf("observed worker threads: %zu\n", threads);
     if (threads != 4) {
-        std::fprintf(stderr, "OpenMP ran %d threads, expected 4\n", threads);
+        std::fprintf(stderr, "the worker pool ran on %zu threads, expected 4\n", threads);
         return 1;
     }
 

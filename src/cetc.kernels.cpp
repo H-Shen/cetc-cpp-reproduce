@@ -1,13 +1,60 @@
-// Implementation of cetc.kernels. Function bodies, OpenMP pragmas and types are carried over
-// unchanged from the reference header; only the exported entry points lose `inline`, because
-// their declarations are owned by the module interface.
+// Implementation of cetc.kernels. Sequential kernels are carried over unchanged from the
+// reference header. Parallel kernels keep their loop bodies; their OpenMP regions are replaced by
+// the two helpers below, which run on the stdexec worker pool of cetc.parallel.
 module cetc.kernels;
 import std;
 import cetc.graph;
+import cetc.parallel;
 
 inline constexpr std::uint32_t kNoLevel = std::numeric_limits<std::uint32_t>::max();
 
 namespace cetc {
+
+// Dynamic scheduling over [0, n): every worker claims `chunk` iterations at a time from one
+// shared counter and calls body(i) for each, as OpenMP schedule(dynamic, chunk) does.
+template <class Body>
+void claim_chunks(std::atomic<std::size_t>& next, std::size_t n, std::size_t chunk, Body&& body) {
+    for (;;) {
+        const std::size_t begin = next.fetch_add(chunk, std::memory_order_relaxed);
+        if (begin >= n) return;
+        const std::size_t end = std::min(n, begin + chunk);
+        for (std::size_t i = begin; i < end; ++i) body(i);
+    }
+}
+
+// Sum over i in [0, n) of body(local, i), dynamically scheduled with chunk 1. Each worker owns
+// one `local` from make_local() (thread-private scratch) and one partial sum; the partial sums
+// are added after the join. Replaces `#pragma omp parallel [for] schedule(dynamic) reduction(+)`.
+template <class Acc, class MakeLocal, class Body>
+Acc parallel_reduce(std::size_t n, MakeLocal make_local, Body body) {
+    struct alignas(64) Slot { Acc value{}; };  // one cache line per worker
+    std::vector<Slot> partial(par::threads());
+    std::atomic<std::size_t> next{0};
+    par::run_on_workers([&](unsigned worker) {
+        auto local = make_local();
+        Acc acc{};
+        claim_chunks(next, n, 1, [&](std::size_t i) { acc += body(local, i); });
+        partial[worker].value = acc;
+    });
+    Acc total{};
+    for (Slot const& slot : partial) total += slot.value;
+    return total;
+}
+
+struct NoScratch {};
+
+// parallel_reduce without per-worker scratch.
+template <class Body>
+std::uint64_t parallel_sum(std::size_t n, Body body) {
+    return parallel_reduce<std::uint64_t>(n, [] { return NoScratch{}; },
+                                          [&](NoScratch, std::size_t i) { return body(i); });
+}
+
+// parallel_reduce with a per-worker zeroed hash array of n entries.
+template <class Body>
+std::uint64_t parallel_sum_hashed(Graph const& g, Body body) {
+    return parallel_reduce<std::uint64_t>(g.n, [&] { return std::vector<char>(g.n, 0); }, body);
+}
 
 // shared helpers
 inline std::uint64_t intersect_mergepath(std::span<const std::uint32_t> a, std::span<const std::uint32_t> b) noexcept {
@@ -75,7 +122,7 @@ std::vector<std::uint32_t> bfs_levels(Graph const& g) {
 }
 
 // Level-synchronous BFS: CAS claims vertices; fetch_add reserves frontier slices.
-// Small frontiers run serially to avoid OpenMP overhead.
+// Small frontiers run serially to avoid scheduling overhead.
 inline constexpr std::size_t kParallelFrontier = 256;
 
 inline std::vector<std::uint32_t> bfs_levels_parallel(Graph const& g) {
@@ -100,25 +147,25 @@ inline std::vector<std::uint32_t> bfs_levels_parallel(Graph const& g) {
                             nxt[nxt_size++] = w;
                         }
             } else {
-#pragma omp parallel
-                {
+                std::atomic<std::size_t> next{0};
+                par::run_on_workers([&](unsigned) {
                     std::vector<std::uint32_t> local;
-#pragma omp for schedule(dynamic, 64) nowait
-                    for (std::ptrdiff_t i = 0; i < std::ptrdiff_t(cur_size); ++i)
-                        for (std::uint32_t w : g.neighbors(cur[static_cast<std::size_t>(i)])) {
+                    claim_chunks(next, cur_size, 64, [&](std::size_t i) {
+                        for (std::uint32_t w : g.neighbors(cur[i])) {
                             std::uint32_t expect = kNoLevel;
                             if (std::atomic_ref<std::uint32_t>(level[w])
                                     .compare_exchange_strong(expect, d + 1,
                                                              std::memory_order_relaxed))
                                 local.push_back(w);
                         }
+                    });
                     if (!local.empty()) {
                         const std::uint64_t at =
                             std::atomic_ref<std::uint64_t>(nxt_size)
                                 .fetch_add(local.size(), std::memory_order_relaxed);
                         std::ranges::copy(local, nxt.begin() + static_cast<std::ptrdiff_t>(at));
                     }
-                }
+                });
             }
             cur.swap(nxt);
             cur_size = static_cast<std::size_t>(nxt_size);
@@ -253,36 +300,35 @@ std::uint64_t forward_hashed(Graph const& g) {
 
 // Algorithm 7: Parallel Edge Iterator with MergePath (EMP)
 std::uint64_t edge_iterator_mergepath_par(Graph const& g) {
-    std::uint64_t T = 0;
-#pragma omp parallel for schedule(dynamic) reduction(+ : T)
-    for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui)
+    const std::uint64_t T = parallel_sum(g.n, [&](std::size_t ui) {
+        std::uint64_t t = 0;
         for (std::uint32_t v : g.neighbors(static_cast<std::uint32_t>(ui)))
-            T += intersect_mergepath(g.neighbors(static_cast<std::uint32_t>(ui)), g.neighbors(v));
+            t += intersect_mergepath(g.neighbors(static_cast<std::uint32_t>(ui)), g.neighbors(v));
+        return t;
+    });
     return T / 6;
 }
 
 // Algorithm 8: Parallel Edge Iterator with Binary Search (EBP)
 std::uint64_t edge_iterator_binarysearch_par(Graph const& g) {
-    std::uint64_t T = 0;
-#pragma omp parallel for schedule(dynamic) reduction(+ : T)
-    for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui)
+    const std::uint64_t T = parallel_sum(g.n, [&](std::size_t ui) {
+        std::uint64_t t = 0;
         for (std::uint32_t v : g.neighbors(static_cast<std::uint32_t>(ui)))
-            T += intersect_binary_search(g.neighbors(static_cast<std::uint32_t>(ui)),
+            t += intersect_binary_search(g.neighbors(static_cast<std::uint32_t>(ui)),
                                          g.neighbors(v));
+        return t;
+    });
     return T / 6;
 }
 
 // Algorithm 9: Parallel Edge Iterator with Hash (EHP)
 std::uint64_t edge_iterator_hash_par(Graph const& g) {
-    std::uint64_t T = 0;
-#pragma omp parallel reduction(+ : T)
-    {
-        std::vector<char> hash(g.n, 0);
-#pragma omp for schedule(dynamic)
-        for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui)
-            for (std::uint32_t v : g.neighbors(static_cast<std::uint32_t>(ui)))
-                T += intersect_hash(g, hash, static_cast<std::uint32_t>(ui), v);
-    }
+    const std::uint64_t T = parallel_sum_hashed(g, [&](std::vector<char>& hash, std::size_t ui) {
+        std::uint64_t t = 0;
+        for (std::uint32_t v : g.neighbors(static_cast<std::uint32_t>(ui)))
+            t += intersect_hash(g, hash, static_cast<std::uint32_t>(ui), v);
+        return t;
+    });
     return T / 6;
 }
 
@@ -420,12 +466,14 @@ std::uint64_t cetc_seq_sr(Graph const& g) {
 // Algorithm 14: Shared-Memory Parallel CETC (CETC-SM)
 std::uint64_t cetc_sm(Graph const& g) {
     auto level = bfs_levels_parallel(g);
-    std::uint64_t c1 = 0, c2 = 0;
-#pragma omp parallel reduction(+ : c1, c2)
-    {
-        std::vector<char> hash(g.n, 0);
-#pragma omp for schedule(dynamic)
-        for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui) {
+    struct Counts {
+        std::uint64_t c1 = 0, c2 = 0;
+        Counts& operator+=(Counts const& o) { c1 += o.c1; c2 += o.c2; return *this; }
+    };
+    const Counts c = parallel_reduce<Counts>(
+        g.n, [&] { return std::vector<char>(g.n, 0); },
+        [&](std::vector<char>& hash, std::size_t ui) {
+            Counts t;
             const std::uint32_t u = static_cast<std::uint32_t>(ui);
             const std::uint32_t lu = level[u];
             for (std::uint32_t w : g.neighbors(u)) hash[w] = 1;
@@ -433,13 +481,13 @@ std::uint64_t cetc_sm(Graph const& g) {
                 if (u < v && level[v] == lu)
                     for (std::uint32_t w : g.neighbors(v))
                         if (hash[w]) {
-                            if (level[w] != lu) ++c1;
-                            else ++c2;
+                            if (level[w] != lu) ++t.c1;
+                            else ++t.c2;
                         }
             for (std::uint32_t w : g.neighbors(u)) hash[w] = 0;
-        }
-    }
-    return c1 + c2 / 3;
+            return t;
+        });
+    return c.c1 + c.c2 / 3;
 }
 
 // Section 5 variants follow https://github.com/Bader-Research/triangle-counting.
@@ -665,23 +713,22 @@ std::uint64_t low(Graph const& g) {
 
 // parallel variants
 std::uint64_t wedge_par(Graph const& g) {
-    std::uint64_t T = 0;
-#pragma omp parallel for schedule(dynamic) reduction(+ : T)
-    for (std::ptrdiff_t ii = 0; ii < std::ptrdiff_t(g.n); ++ii) {
+    const std::uint64_t T = parallel_sum(g.n, [&](std::size_t ii) {
+        std::uint64_t t = 0;
         auto nb = g.neighbors(std::uint32_t(ii));
         for (std::uint32_t a : nb)
             for (std::uint32_t b : nb)
                 if (a != b)
                     for (std::uint32_t x : g.neighbors(a))
-                        if (x == b) { ++T; break; }
-    }
+                        if (x == b) { ++t; break; }
+        return t;
+    });
     return T / 6;
 }
 
 std::uint64_t wedge_do_par(Graph const& g) {
-    std::uint64_t T = 0;
-#pragma omp parallel for schedule(dynamic) reduction(+ : T)
-    for (std::ptrdiff_t ii = 0; ii < std::ptrdiff_t(g.n); ++ii) {
+    return parallel_sum(g.n, [&](std::size_t ii) {
+        std::uint64_t t = 0;
         const std::uint32_t i = std::uint32_t(ii);
         auto nb = g.neighbors(i);
         for (std::uint32_t a : nb) {
@@ -689,71 +736,72 @@ std::uint64_t wedge_do_par(Graph const& g) {
             for (std::uint32_t b : nb)
                 if (b > a)
                     for (std::uint32_t x : g.neighbors(a))
-                        if (x == b) { ++T; break; }
+                        if (x == b) { ++t; break; }
         }
-    }
-    return T;
+        return t;
+    });
 }
 
 std::uint64_t edge_iterator_mergepath_do_par(Graph const& g) {
-    std::uint64_t T = 0;
-#pragma omp parallel for schedule(dynamic) reduction(+ : T)
-    for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui)
+    const std::uint64_t T = parallel_sum(g.n, [&](std::size_t ui) {
+        std::uint64_t t = 0;
         for (std::uint32_t v : g.neighbors(static_cast<std::uint32_t>(ui)))
-            if (ui < std::ptrdiff_t(v))
-                T += intersect_mergepath(g.neighbors(static_cast<std::uint32_t>(ui)),
+            if (ui < v)
+                t += intersect_mergepath(g.neighbors(static_cast<std::uint32_t>(ui)),
                                          g.neighbors(v));
+        return t;
+    });
     return T / 3;
 }
 
 std::uint64_t edge_iterator_binarysearch_do_par(Graph const& g) {
-    std::uint64_t T = 0;
-#pragma omp parallel for schedule(dynamic) reduction(+ : T)
-    for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui)
+    const std::uint64_t T = parallel_sum(g.n, [&](std::size_t ui) {
+        std::uint64_t t = 0;
         for (std::uint32_t v : g.neighbors(static_cast<std::uint32_t>(ui)))
-            if (ui < std::ptrdiff_t(v))
-                T += intersect_binary_search(g.neighbors(static_cast<std::uint32_t>(ui)),
+            if (ui < v)
+                t += intersect_binary_search(g.neighbors(static_cast<std::uint32_t>(ui)),
                                              g.neighbors(v));
+        return t;
+    });
     return T / 3;
 }
 
 std::uint64_t edge_iterator_partition_par(Graph const& g) {
     std::span<const std::uint32_t> all{g.col};
-    std::uint64_t T = 0;
-#pragma omp parallel for schedule(dynamic) reduction(+ : T)
-    for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui)
+    const std::uint64_t T = parallel_sum(g.n, [&](std::size_t ui) {
+        std::uint64_t t = 0;
         for (std::uint32_t v : g.neighbors(static_cast<std::uint32_t>(ui)))
-            T += intersect_partition(all, std::ptrdiff_t(g.row[static_cast<std::size_t>(ui)]),
-                                     std::ptrdiff_t(g.row[static_cast<std::size_t>(ui) + 1]) - 1,
+            t += intersect_partition(all, std::ptrdiff_t(g.row[ui]),
+                                     std::ptrdiff_t(g.row[ui + 1]) - 1,
                                      std::ptrdiff_t(g.row[v]), std::ptrdiff_t(g.row[v + 1]) - 1);
+        return t;
+    });
     return T / 6;
 }
 
 std::uint64_t edge_iterator_partition_do_par(Graph const& g) {
     std::span<const std::uint32_t> all{g.col};
-    std::uint64_t T = 0;
-#pragma omp parallel for schedule(dynamic) reduction(+ : T)
-    for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui)
+    const std::uint64_t T = parallel_sum(g.n, [&](std::size_t ui) {
+        std::uint64_t t = 0;
         for (std::uint32_t v : g.neighbors(static_cast<std::uint32_t>(ui)))
-            if (ui < std::ptrdiff_t(v))
-                T += intersect_partition(all, std::ptrdiff_t(g.row[static_cast<std::size_t>(ui)]),
-                                         std::ptrdiff_t(g.row[static_cast<std::size_t>(ui) + 1]) - 1,
+            if (ui < v)
+                t += intersect_partition(all, std::ptrdiff_t(g.row[ui]),
+                                         std::ptrdiff_t(g.row[ui + 1]) - 1,
                                          std::ptrdiff_t(g.row[v]),
                                          std::ptrdiff_t(g.row[v + 1]) - 1);
+        return t;
+    });
     return T / 3;
 }
 
 std::uint64_t edge_iterator_hash_do_par(Graph const& g) {
-    std::uint64_t T = 0;
-#pragma omp parallel reduction(+ : T)
-    {
-        std::vector<char> hash(g.n, 0);
-#pragma omp for schedule(dynamic)
-        for (std::ptrdiff_t ui = 0; ui < std::ptrdiff_t(g.n); ++ui)
-            for (std::uint32_t v : g.neighbors(static_cast<std::uint32_t>(ui)))
-                if (ui < std::ptrdiff_t(v))
-                    T += intersect_hash(g, hash, static_cast<std::uint32_t>(ui), v);
-    }
+    const std::uint64_t T = parallel_sum_hashed(g, [&](std::vector<char>& hash, std::size_t ui) {
+        std::uint64_t t = 0;
+        for (std::uint32_t v : g.neighbors(static_cast<std::uint32_t>(ui)))
+            if (ui < v)
+                t += intersect_hash(g, hash, static_cast<std::uint32_t>(ui), v);
+        return t;
+    });
     return T / 3;
 }
 

@@ -26,8 +26,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_VERSION = 2
 # Inputs whose hashes describe a run, as paths relative to the checkout.
-SOURCE_GLOBS = ("mcpp.toml", "mcpp.lock", "Dockerfile", ".dockerignore", "src/*", "tests/*.cpp",
-                "tests/*.py", "tests/probes/*/mcpp.toml", "tests/probes/*/src/*",
+SOURCE_GLOBS = ("mcpp.toml", "Dockerfile", ".dockerignore", "src/*", "tests/*.cpp", "tests/*.py",
                 "benchmark/run.py", "scripts/*")
 KERNELS = ("fh", "cetc-seq", "cetc-seq-fe", "cetc-seq-s", "cetc-seq-sr", "cetc-sm")
 ROW = re.compile(r"^(\S+)\s+(Alg \d+|-)\s+(yes|no)\s+(\d+)\s+([0-9.]+)\s*$")
@@ -95,44 +94,23 @@ def manifest_hash(hashes):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def cpu_info():
-    model, flags, hypervisor = None, [], None
-    for line in (read_text("/proc/cpuinfo", "") or "").splitlines():
-        key, _, value = line.partition(":")
-        key, value = key.strip(), value.strip()
-        if key == "model name" and model is None:
-            model = value
-        elif key == "flags" and not flags:
-            flags = value.split()
-    if flags:
-        hypervisor = "hypervisor" in flags
-    return model, flags, hypervisor
-
-
 def environment():
     """What the run could observe about its machine; unknown values stay None."""
-    model, flags, hypervisor = cpu_info()
-    os_release = {}
-    for line in (read_text("/etc/os-release", "") or "").splitlines():
-        key, _, value = line.partition("=")
-        if key in ("ID", "VERSION_ID", "PRETTY_NAME"):
-            os_release[key] = value.strip('"')
+    cpuinfo = (read_text("/proc/cpuinfo", "") or "").splitlines()
+    first = lambda key: next((l.partition(":")[2].strip() for l in cpuinfo
+                              if l.partition(":")[0].strip() == key), None)
+    flags = (first("flags") or "").split()
+    os_release = dict(l.partition("=")[::2] for l in (read_text("/etc/os-release", "") or "").splitlines()
+                      if l.startswith(("ID=", "VERSION_ID=", "PRETTY_NAME=")))
     try:
         affinity = len(os.sched_getaffinity(0))
     except (AttributeError, OSError):
         affinity = None
-    host_arch = os.environ.get("CETC_HOST_ARCH")
-    if hypervisor:
-        execution = "virtualized (CPUID hypervisor flag set)"
-    elif host_arch and host_arch not in (platform.machine(), {"x86_64": "amd64"}.get(platform.machine())):
-        execution = f"emulated ({platform.machine()} on {host_arch} host)"
-    elif hypervisor is False:
-        execution = "no hypervisor flag observed (native or undetected virtualization)"
-    else:
-        execution = "unknown"
     return {
-        "os_release": os_release, "kernel": platform.release(), "machine": platform.machine(),
-        "cpu_model": model, "cpu_flags": flags, "execution": execution,
+        "os_release": {k: v.strip('"') for k, v in os_release.items()},
+        "kernel": platform.release(), "machine": platform.machine(),
+        "cpu_model": first("model name"), "cpu_flags": flags,
+        "hypervisor_flag": "hypervisor" in flags if flags else None,
         "logical_cpus": os.cpu_count(), "affinity_cpus": affinity,
         "cgroup_cpu_max": read_text("/sys/fs/cgroup/cpu.max"),
         "cgroup_cpuset": read_text("/sys/fs/cgroup/cpuset.cpus.effective"),
@@ -140,7 +118,7 @@ def environment():
         "container_image_id": os.environ.get("CETC_IMAGE_ID"),
         "container_image": os.environ.get("CETC_IMAGE"),
         "container_base_image": os.environ.get("CETC_BASE_IMAGE"),
-        "host_docker_arch": host_arch,
+        "host_docker_arch": os.environ.get("CETC_HOST_ARCH"),
     }
 
 
@@ -326,8 +304,8 @@ class Benchmark:
         args = self.args
         text = self.command([str(self.fuzz_binary)], "fuzz.txt")
         self.result["fuzz"] = "passed"
-        if match := re.search(r"observed OpenMP threads: (\d+)", text):
-            self.result["observed_openmp_threads_fuzz"] = int(match.group(1))
+        if match := re.search(r"observed worker threads: (\d+)", text):
+            self.result["observed_worker_threads_fuzz"] = int(match.group(1))
         print("PASS fuzz: random graphs and large FE/SR branches", flush=True)
         for name, n, edges in fixtures():
             path, expected = self.graph(name, n, edges), count_triangles(n, edges)

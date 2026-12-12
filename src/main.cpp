@@ -1,16 +1,15 @@
 // Bader et al., Cover Edge-Based Novel Triangle Counting (Algorithms 2025, 18, 685).
-// Paper algorithms 1-14 and comparison variants; parallel kernels use OpenMP.
+// Paper algorithms 1-14 and comparison variants; parallel kernels run on C++26 senders (stdexec).
 
 // stdout, stderr and EXIT_* are macros, which `import std` does not provide.
 #include <cstdio>
 #include <cstdlib>
 
-#include <omp.h>
-
 import std;
 import cetc.graph;
 import cetc.io;
 import cetc.kernels;
+import cetc.parallel;
 import cetc.registry;
 
 // Benchmark driver
@@ -23,7 +22,7 @@ static void usage() {
     std::printf("  -f <file>   input graph in Matrix Market coordinate format\n");
     std::printf("  -a <name>   run only this algorithm (default: all but Alg 1)\n");
     std::printf("  -l <n>      timing repetitions, must be >= 1 (default 10)\n");
-    std::printf("  -t <n>      OpenMP threads, must be >= 1 (default: all)\n");
+    std::printf("  -t <n>      worker threads, must be >= 1 (default: all)\n");
     std::printf("  --triples   also run Alg 1 (O(n^3)); '-a triples' runs it too\n");
     std::printf("\n");
     std::printf("exit status: 0 if every run of every algorithm matched the reference\n");
@@ -89,7 +88,7 @@ int main(const int argc, char** argv) {
         usage();
         return EXIT_FAILURE;
     }
-    if (threads > 0) omp_set_num_threads(threads);
+    cetc::par::set_threads(threads > 0 ? static_cast<unsigned>(threads) : 0);
 
     Graph g = read_matrix_market(file);
     validate_graph(g);
@@ -99,7 +98,7 @@ int main(const int argc, char** argv) {
     std::printf("n:       %u\n", g.n);
     std::printf("m:       %llu\n", static_cast<unsigned long long>(g.num_edges()));
     std::printf("c:       %.1f%%\n", 100.0 * cetc::covering_ratio(g, level));
-    std::printf("threads: %d\n", omp_get_max_threads());
+    std::printf("threads: %u\n", cetc::par::threads());
     std::printf("loops:   %d\n", loops);
     std::printf("ref:     forward-hash (Alg 6)\n");
     std::printf("\n");

@@ -11,7 +11,7 @@ BASELINE_COMMIT=9aa18d70691d4684a9ca7f700ca0634328b9139e
 OUT_ROOT=$ROOT/out
 HISTORICAL=$ROOT/benchmark/results/macos-x86_64
 # Checkout paths the containers read, mounted read-only; nothing else of the host is visible.
-INPUTS="mcpp.toml mcpp.lock Dockerfile .dockerignore src tests benchmark/run.py scripts"
+INPUTS="mcpp.toml Dockerfile .dockerignore src tests benchmark/run.py scripts"
 
 die() { printf 'cetc: error: %s\n' "$*" >&2; exit 2; }
 note() { printf 'cetc: %s\n' "$*" >&2; }
@@ -32,19 +32,14 @@ usage: ./scripts/cetc.sh <command> [options]
                            --threads N (4) --loops N (10) --scales S... (6 8 10) --seed N (0)
                            --profile portable|native (portable) --output NEW_DIR
   run [tc arguments]       build, then run tc; e.g. run -f graph.mtx -a cetc-seq-s -t 4 -l 10
-  verify                   offline acceptance suite: isolation, test, sanitize, rebuild,
-                           C++26 probe, benchmark, historical results; out/verify/<time>/
+  verify                   offline acceptance suite: isolation, test, sanitize, benchmark,
+                           historical results; out/verify/<time>/
   baseline [options]       the unmodified reference commit with its own Makefile and runner in
                            the GCC 15 image (needs provision --baseline); benchmark options
                            except --profile; out/baseline/<time>/
-  attribution [options]    controlled migration-overhead runs with the managed GCC: reference
-                           source in C++23 (A), C++26 (B, B+ with mcpp codegen flags) and the
-                           module build (C), interleaved; --runs N (5) --cpuset LIST plus the
-                           benchmark options except --profile; out/attribution/<time>/
   clean [--results] [--images]
                            remove out/build; --results removes all of out/; --images removes
                            this project's two Docker images
-  dev                      interactive shell in the pinned image, checkout mounted writable
 
 Every command except provision runs with --network none and installs nothing.
 EOF
@@ -57,8 +52,8 @@ sha256_of_files() {
     else (cd "$ROOT" && cat "$@" | shasum -a 256 | cut -c1-64); fi
 }
 
-# An image is valid for the Dockerfile and the manifests whose std caches it warmed.
-provision_hash() { sha256_of_files Dockerfile .dockerignore mcpp.toml tests/probes/cxx26/mcpp.toml; }
+# An image is valid for the Dockerfile and the manifest whose std caches it warmed.
+provision_hash() { sha256_of_files Dockerfile .dockerignore mcpp.toml; }
 
 require_image() {  # image [provision option]
     label=$(docker image inspect --format '{{index .Config.Labels "io.cetc.provision"}}' "$1" 2>/dev/null) ||
@@ -112,14 +107,12 @@ task() {
         fi
     done
     if [ -n "${EXTRA_MOUNT:-}" ]; then set -- --mount "$EXTRA_MOUNT" "$@"; fi
-    if [ -n "${CPUSET:-}" ]; then set -- --cpuset-cpus "$CPUSET" "$@"; fi
     if [ -n "$task_out" ]; then set -- --mount "type=bind,source=$task_out,target=/out" "$@"; fi
     set -- --rm --network none --cap-drop ALL --security-opt no-new-privileges --read-only \
         --tmpfs /tmp:rw,exec,nosuid,nodev,size=6g --user "$(id -u):$(id -g)" \
         -e CETC_GIT_COMMIT="$commit" -e CETC_GIT_TREE="$tree" -e CETC_GIT_DIRTY="$dirty" \
         -e CETC_IMAGE="$MCPP_IMAGE" -e CETC_IMAGE_ID="$task_image_id" -e CETC_BASE_IMAGE="$task_base" \
-        -e CETC_HOST_ARCH="$task_arch" -e CETC_BASELINE_COMMIT="$BASELINE_COMMIT" \
-        -e GITHUB_SHA="${GITHUB_SHA:-}" "$@"
+        -e CETC_HOST_ARCH="$task_arch" -e GITHUB_SHA="${GITHUB_SHA:-}" "$@"
     if [ -t 0 ] && [ -t 1 ]; then set -- -t "$@"; fi
     docker run "$@"
 }
@@ -246,7 +239,7 @@ cmd_verify() {
     out=$(fresh_output "$OUT_ROOT/verify/$(timestamp)")
     summary=$out/summary.txt
     failed=0
-    for step in isolation test sanitize rebuild probe benchmark; do
+    for step in isolation test sanitize benchmark; do
         mkdir -p "$out/$step"
         note "verify: $step"
         start=$(date +%s)
@@ -300,38 +293,6 @@ cmd_baseline() {
     return "$status"
 }
 
-cmd_attribution() {
-    runs=5 CPUSET=
-    set -- "$@" --end-of-options
-    while [ "$1" != --end-of-options ]; do
-        case "$1" in
-            --runs)
-                case "${2:-}" in ''|*[!0-9]*|0) die "--runs needs a positive integer" ;; esac
-                runs=$2; shift 2 ;;
-            --cpuset)
-                case "${2:-}" in ''|*[!0-9,-]*) die "--cpuset needs a CPU list such as 0-7" ;; esac
-                CPUSET=$2; shift 2 ;;
-            *) set -- "$@" "$1"; shift ;;
-        esac
-    done
-    shift
-    parse_bench 0 "$@"
-    command -v git >/dev/null 2>&1 || die "attribution needs git to export commit $BASELINE_COMMIT"
-    out=$(fresh_output "${OUTPUT:-$OUT_ROOT/attribution/$(timestamp)}")
-    src=$(mktemp -d)
-    trap 'rm -rf "$src"' EXIT
-    git -C "$ROOT" archive "$BASELINE_COMMIT" | tar -x -C "$src"
-    chmod -R a+rX "$src"
-    EXTRA_MOUNT="type=bind,source=$src,target=/baseline,readonly"
-    printf 'commit %s\ncpuset %s\n' "$BASELINE_COMMIT" "${CPUSET:-none}" > "$out/settings.txt"
-    status=0
-    # shellcheck disable=SC2086  # SCALES holds validated integers
-    task "$out" attribution --out . --runs "$runs" --threads "$THREADS" --loops "$LOOPS" \
-        --seed "$SEED" --scales $SCALES || status=$?
-    note "attribution results: $out (exit $status)"
-    return "$status"
-}
-
 cmd_clean() {
     results=0 images=0
     for a in "$@"; do
@@ -350,13 +311,6 @@ cmd_clean() {
     fi
 }
 
-cmd_dev() {
-    require_image "$MCPP_IMAGE"
-    docker run --rm -it --network none --cap-drop ALL --security-opt no-new-privileges --read-only \
-        --tmpfs /tmp:rw,exec,nosuid,nodev,size=6g --user "$(id -u):$(id -g)" \
-        --mount "type=bind,source=$ROOT,target=/work" -w /work "$MCPP_IMAGE" bash
-}
-
 [ $# -gt 0 ] || { usage >&2; exit 2; }
 cmd=$1; shift
 case "$cmd" in
@@ -367,9 +321,7 @@ case "$cmd" in
     run) cmd_run "$@" ;;
     verify) cmd_verify "$@" ;;
     baseline) cmd_baseline "$@" ;;
-    attribution) cmd_attribution "$@" ;;
     clean) cmd_clean "$@" ;;
     -h|--help|help) usage ;;
-    dev) cmd_dev "$@" ;;
     *) usage >&2; exit 2 ;;
 esac

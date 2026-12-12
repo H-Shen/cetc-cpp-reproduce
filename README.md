@@ -6,8 +6,10 @@ Bader et al. (2024). It follows the paper's algorithms and, where the published 
 the authors' public C code differ, the C code.
 
 The code is a small module-first C++26 project built by [mcpp](https://github.com/mcpp-community/mcpp)
-with an mcpp-managed GCC 16.2.0 and OpenMP. The whole workflow runs in Docker: the host needs
-only Docker, this checkout and a POSIX shell.
+with an mcpp-managed GCC 16.2.0. As a C++26 experiment, the parallel kernels run on
+`std::execution` senders ([stdexec](https://github.com/NVIDIA/stdexec), the P2300 reference
+implementation) instead of OpenMP, with the same dynamic scheduling and reductions. The whole
+workflow runs in Docker: the host needs only Docker, this checkout and a POSIX shell.
 
 ## Quick start
 
@@ -37,9 +39,8 @@ Benchmark parameters:
 | `sanitize` | The same checks on the ASan/UBSan build |
 | `benchmark [options]` | The default reproduction (below) |
 | `run [tc arguments]` | Build, then run `tc` on your own graph |
-| `verify` | Offline acceptance suite: isolation, test, sanitize, incremental rebuild, C++26 probe, benchmark, historical results |
+| `verify` | Offline acceptance suite: isolation, test, sanitize, benchmark, historical results |
 | `baseline` | The unmodified reference commit with its own Makefile, runner and GCC 15 |
-| `attribution` | Controlled migration-overhead runs (see `docs/toolchain.md`) |
 | `clean [--results] [--images]` | Remove `out/build`; optionally all results and this project's images |
 
 `./scripts/cetc.sh --help` lists every option.
@@ -57,8 +58,8 @@ nothing else of the host is shared. `run -h` prints `tc`'s options and the algor
 
 1. **Fuzz testing:** `tests/fuzz.cpp` validates every algorithm on seeded random graphs and
    exercises the large-graph paths of CETC-Seq-FE and CETC-Seq-SR (including a K330 graph that
-   makes SR recurse and graphs on both sides of the FE cutoff), and checks that a four-thread
-   OpenMP region runs four threads.
+   makes SR recurse and graphs on both sides of the FE cutoff), and checks that four workers
+   really run on four threads.
 2. **Small-graph validation:** all 35 algorithms on 10 small graphs with 1 and 4 threads, 2
    repetitions per configuration.
 3. **RMAT benchmarking:** 34 algorithms (all but Triples) validated on the paper's RMAT graphs
@@ -116,7 +117,9 @@ the C implementation, which the paper identifies as its complete source code:
   100,000 CSR adjacency entries, after removing vertices with no horizontal edges; otherwise
   it falls back to Forward-Hashed.
 - **Intersection kernels:** binary-search and hash intersections operate on the shorter list,
-  sequentially and in parallel. Parallel kernels use dynamic vertex scheduling.
+  sequentially and in parallel. Parallel kernels use dynamic vertex scheduling (chunks claimed
+  from a shared counter, as OpenMP `schedule(dynamic)` did) on a stdexec thread pool sized by
+  `-t`; the pool starts before timing.
 
 ## Code layout
 
@@ -125,12 +128,13 @@ the C implementation, which the paper identifies as its complete source code:
 | `src/cetc.graph.cppm` | Undirected CSR graph (32-bit vertices, 64-bit offsets), construction, validation |
 | `src/cetc.io.cppm` | Matrix Market reader |
 | `src/cetc.kernels.cppm`, `src/cetc.kernels.cpp` | The 35 algorithms (interface, implementation) |
+| `src/cetc.parallel.cppm`, `src/cetc.parallel.cpp` | Worker pool on C++26 senders (stdexec) |
 | `src/cetc.registry.cppm` | The canonical algorithm table with compile-time checks |
 | `src/main.cpp`, `tests/fuzz.cpp` | The `tc` CLI and the deterministic fuzz test |
-| `tests/regress.py`, `tests/probes/cxx26/` | CLI/input regressions; C++26 capability probe |
+| `tests/regress.py` | CLI/input regressions |
 | `benchmark/run.py` | Benchmark runner and independent reference |
 | `mcpp.toml`, `Dockerfile`, `scripts/` | Build manifest, pinned images, `cetc` CLI and in-container driver |
-| `docs/` | [`toolchain.md`](docs/toolchain.md) (pins, capabilities, measurements), [`DECISIONS.md`](docs/DECISIONS.md) |
+| `docs/` | [`toolchain.md`](docs/toolchain.md) (pins, capabilities, measurements), [`DECISIONS.md`](docs/DECISIONS.md), [`SPEC.md`](docs/SPEC.md) |
 
 ## Cleanup
 

@@ -6,6 +6,24 @@
 **Date:** 2026-12-12  
 **Audience:** Coding agent and repository maintainer
 
+## Amendments (2026-12-12, after the migration)
+
+The migration below was completed first as specified (mcpp, modules, OpenMP preserved). The
+maintainer then made it a C++26 feature experiment; these amendments supersede every clause
+of this document that conflicts with them:
+
+1. **C++26 senders replace OpenMP.** The parallel kernels run on `std::execution`-style senders
+   from stdexec (the P2300 reference implementation, pinned by commit and checksum), because GCC
+   16.2's libstdc++ does not provide `std::execution` senders. Dynamic scheduling (chunk 1; 64
+   for the BFS frontier), per-worker scratch and reduction semantics, loop bodies and work
+   partitioning stay as in the reference. Every clause below that requires OpenMP, `-fopenmp`,
+   `omp.h`, libgomp or "observed OpenMP threads" now means the stdexec worker pool and its
+   observed worker threads. stdexec is the one permitted new dependency, recorded with its
+   license (Apache-2.0 with LLVM exception).
+2. **One-time tooling removed.** The capability probes (§3 step 5), the incremental-rebuild
+   check and the controlled attribution runs (§10) were run once; their results are kept in
+   `docs/toolchain.md`, and the tooling that produced them is no longer part of `verify`.
+
 ## 1. Objective
 
 Modernize the existing paper-reproduction repository into a small, genuinely module-first C++26 engineering example, using mcpp as its integrated build, toolchain and package manager. Make the complete workflow reproducible inside Docker without installing development tools on the host. Preserve its scientific purpose: reproducing Cover Edge-Based Novel Triangle Counting (Bader et al.) faithfully, rather than creating a different triangle-counting system.
@@ -22,7 +40,7 @@ The following MUST remain unchanged unless a separately documented and independe
 
 - All 35 algorithm IDs, their paper labels, sequential/parallel classifications and mathematical behavior. The CLI default still runs 34 algorithms, excluding `triples`.
 - Undirected CSR representation: 32-bit vertex IDs and 64-bit offsets; both directions; sorted, unique adjacency lists; no self-loops. Preserve graph normalization and invariant validation.
-- Existing OpenMP parallel kernels, dynamic vertex scheduling, reduction semantics, BFS frontier behavior, and thread-local scratch storage. Do not change algorithm work partitioning just to use a new language facility.
+- Parallel kernels' dynamic vertex scheduling, reduction semantics, BFS frontier behavior, and thread-local scratch storage (now on C++26 senders; see Amendment 1). Do not change algorithm work partitioning just to use a new language facility.
 - CETC-FE cutoff of 100,000 CSR adjacency entries and covering-ratio threshold 0.7; CETC-SR cutoff and compaction behavior. Preserve exact comparison operators and branch ordering from the source, not an approximation from this spec.
 - Matrix Market input semantics, CLI switches `-f`, `-a`, `-t`, `-l`, `--triples`, `-h`/`--help`, defaults, error status and existing human-readable output. Keep the existing benchmark parser compatible.
 - RMAT generation, glibc PRNG emulation, seed semantics, graph serialization order, independent reference implementation, timing boundaries, repetitions and historical evidence.
@@ -39,7 +57,7 @@ At seed 0, RMAT scales 6, 8 and 10 MUST yield 9,100; 39,602; and 187,855 triangl
 | Toolchain | mcpp-managed GCC 16.2.0 as the initial candidate for Linux x86-64 GNU; verify availability and OpenMP support, pin the actual working patch version |
 | Dependency management | mcpp registry and generated `mcpp.lock`; no Conan, vcpkg, Xmake or new CMake dependency graph |
 | Standard library | Named modules and `import std;` where supported; no external utility library by default |
-| Parallel execution | Existing OpenMP; preserve paper-reproduction semantics |
+| Parallel execution | C++26 senders via stdexec (Amendment 1); preserve paper-reproduction semantics |
 | Optimization | `-O2`; portable x86-64 profile by default; native profile explicitly opt-in |
 | Tests | Existing deterministic C++ fuzz executable and Python independent oracle; sanitizers; small targeted regression tests |
 | Automation | Docker-first, POSIX shell entry point, Python standard library only, GitHub Actions uses same container workflow |
@@ -133,7 +151,8 @@ Remove the original header-centric primary path only after parity tests pass. Us
 | Contracts | Use selectively for established internal invariants, if supported. Never replace runtime validation of untrusted input, errors or independent correctness checks with contracts. No side-effecting predicates. Do not insert new checking costs into the measured kernel path or change release behavior silently. |
 | `std::expected` | Optional for parsing/error boundaries if it improves structure without changing observable CLI behavior. Not a mandatory rewrite of working code. |
 | Ranges / spans / RAII | Keep existing useful standard-library facilities. Avoid extra allocation or unnecessary transformations in kernels. |
-| `std::simd`, `std::execution`, coroutines | Not required and not used in the default reproduction implementation. The irregular CSR algorithms and existing OpenMP workload are not an excuse to replace the reference scheduling model. |
+| `std::execution` | Used for the parallel kernels (Amendment 1), keeping the reference scheduling model: dynamic chunks, per-worker scratch, reductions. |
+| `std::simd`, coroutines | Not used in the default reproduction implementation. |
 | C++29 proposals, profiles, experimental unsafe features | Out of scope. |
 
 If reflection/contracts fail or add complexity without benefit, retain a simple C++26 module implementation and document why. Do not fabricate support or create dummy production code just to check a feature box. A separate experimental kernel with SIMD or sender/receiver execution would be a future study with its own methodology and labels, not part of this migration.

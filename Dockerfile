@@ -52,20 +52,30 @@ RUN mkdir -p /opt/mcpp \
 # and kernel-header companions.
 RUN mcpp toolchain install gcc "${GCC_VERSION}" \
  && mcpp toolchain default "gcc@${GCC_VERSION}"
-# Warm the per-configuration `import std` caches for every profile of mcpp.toml and for the
-# C++26 probe (-freflection is a dialect flag, so it has its own std BMI). The std BMI
+# stdexec, the P2300 (C++26 std::execution) reference implementation, header-only; GCC 16.2's
+# libstdc++ does not provide std::execution senders. Pinned to upstream commit 225947df
+# (2026-12-12), not the v0.11.0 tag: v0.11.0 makes GCC 16.2 crash under -fmodules
+# (internal compiler error in transfer_defining_module, stdexec/__detail/__query.hpp:167).
+# The checksum is of GitHub's archive of that commit, verified when it was pinned.
+ARG STDEXEC_COMMIT=225947df8188fe48ebf04f5fd5084cf4bf76f7df
+ADD --checksum=sha256:a64a99057194d97fb35c19f98c1c774b96e154c8558c52dae293f34bcdfebc33 \
+    https://github.com/NVIDIA/stdexec/archive/${STDEXEC_COMMIT}.tar.gz /tmp/stdexec.tar.gz
+RUN mkdir -p /opt/stdexec \
+ && tar -xzf /tmp/stdexec.tar.gz -C /opt/stdexec --strip-components=1 --no-same-owner \
+        "stdexec-${STDEXEC_COMMIT}/include" "stdexec-${STDEXEC_COMMIT}/LICENSE.txt" \
+ && rm /tmp/stdexec.tar.gz \
+ && chmod -R a+rX /opt/stdexec
+# Warm the per-configuration `import std` caches for every profile of mcpp.toml. The std BMI
 # depends on the manifest's language and dialect settings, not on the sources, so stub sources
 # suffice; a runtime build that would need another std BMI fails instead of downloading.
 COPY mcpp.toml /tmp/warm/mcpp.toml
-COPY tests/probes/cxx26/mcpp.toml /tmp/warm-probe/mcpp.toml
 RUN printf 'import std;\nint main() { std::println("warm"); }\n' > /tmp/stub.cpp \
- && mkdir -p /tmp/warm/src /tmp/warm/tests /tmp/warm-probe/src \
+ && mkdir -p /tmp/warm/src /tmp/warm/tests \
  && cp /tmp/stub.cpp /tmp/warm/src/main.cpp && cp /tmp/stub.cpp /tmp/warm/tests/fuzz.cpp \
- && cp /tmp/stub.cpp /tmp/warm-probe/src/main.cpp \
  && cd /tmp/warm && for profile in portable native diag; do mcpp build --profile "$profile" || exit 1; done \
- && cd /tmp/warm-probe && mcpp build \
- && cd / && rm -rf /tmp/warm /tmp/warm-probe /tmp/stub.cpp \
+ && cd / && rm -rf /tmp/warm /tmp/stub.cpp \
  && chmod -R a+rX /opt/mcpp
-LABEL io.cetc.mcpp-version="${MCPP_VERSION}" io.cetc.gcc-version="${GCC_VERSION}"
+LABEL io.cetc.mcpp-version="${MCPP_VERSION}" io.cetc.gcc-version="${GCC_VERSION}" \
+      io.cetc.stdexec-commit="${STDEXEC_COMMIT}"
 USER 65532:65532
 ENV HOME=/tmp/home MCPP_OFFLINE=1 MCPP_NO_AUTO_INSTALL=1

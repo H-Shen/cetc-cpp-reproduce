@@ -1,5 +1,4 @@
-# The image build reads only the manifests whose settings key the std-module caches it warms.
+# The image build reads only the manifest whose settings key the std-module caches it warms.
 # Sources, history, results, caches, local toolchains and secrets never enter the context.
 *
 !mcpp.toml
-!tests/probes/cxx26/mcpp.toml
